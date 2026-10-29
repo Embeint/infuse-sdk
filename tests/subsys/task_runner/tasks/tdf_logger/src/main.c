@@ -387,25 +387,25 @@ ZTEST(task_tdf_logger, test_announce_blocks)
 	}
 
 	/* Removable logger not ready */
-	removable->state->init_res += 1;
+	removable->state->initialized = false;
 	announce_run(&announce);
 	zassert_equal(0, announce.flags & BIT(0));
 	zassert_equal(flash_used ? 10 : UINT32_MAX, announce.blocks);
 
 	/* Flash logger not ready */
-	removable->state->init_res -= 1;
-	flash->state->init_res += 1;
+	removable->state->initialized = true;
+	flash->state->initialized = false;
 	announce_run(&announce);
 	zassert_equal(removable_used ? BIT(0) : 0, announce.flags & BIT(0));
 	zassert_equal(removable_used ? 20 : UINT32_MAX, announce.blocks);
 
 	/* Neither logger ready */
-	removable->state->init_res += 1;
+	removable->state->initialized = false;
 	announce_run(&announce);
 	zassert_equal(0, announce.flags & BIT(0));
 	zassert_equal(UINT32_MAX, announce.blocks);
-	flash->state->init_res -= 1;
-	removable->state->init_res -= 1;
+	flash->state->initialized = true;
+	removable->state->initialized = true;
 #else
 	/* No storage loggers */
 	announce_run(&announce);
