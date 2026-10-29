@@ -11,7 +11,6 @@ config PSA_CRYPTO_DRIVER_OBERON
 
 config TF_PSA_CRYPTO_NRF_ACCELERATOR
 	bool "PSA crypto acceleration on Nordic devices"
-	select TF_PSA_CRYPTO_EXTERNAL_ACCELERATOR_INTEGRATION
 	depends on NRF_OBERON
 	default y
 	help
@@ -166,6 +165,12 @@ config TF_PSA_CRYPTO_CRACEN_HASH_BOUNCE_SIZE
 	  processes multiple blocks instead of one. The buffer only occupies
 	  the stack while such input is being hashed. Sizes smaller than the
 	  block size (64 to 144 bytes) process one block per job.
+
+configdefault TF_PSA_CRYPTO_DISPATCH_DIR
+	default "$(ZEPHYR_INFUSE_SDK_MODULE_DIR)/lib/crypto/tf-psa-crypto/dispatch" if TF_PSA_CRYPTO_NRF_ACCELERATOR
+
+configdefault TF_PSA_CRYPTO_DRIVER_CONFIG_FILE
+	default "infuse/crypto/tf-psa-crypto/nrf_driver_config.h" if TF_PSA_CRYPTO_NRF_ACCELERATOR
 
 config TF_PSA_CRYPTO_NRF_ACCELERATOR_SHA
 	bool "Accelerate SHA algorithms"
