@@ -433,9 +433,6 @@ ZTEST(epacket_udp, test_kv_endpoint_boot_sync)
 
 static void *testsuite_init(void)
 {
-	struct net_if *iface = net_if_get_default();
-	struct in_addr addr;
-
 	/* Resolve through the Zephyr DNS resolver (and therefore `CONFIG_DNS_SERVER1`) instead of
 	 * the host `getaddrinfo`, so that the cloud URL resolves to the local relay.
 	 */
@@ -444,10 +441,6 @@ static void *testsuite_init(void)
 	conn_mgr_all_if_down(false);
 	epacket_register_callback(IF_UDP, &udp_if_cb);
 	infuse_security_init();
-
-	/* Add the IP address to trigger NET_EVENT_L4_CONNECTED */
-	net_addr_pton(AF_INET, "192.0.2.1", &addr);
-	net_if_ipv4_addr_add(iface, &addr, NET_ADDR_MANUAL, 0);
 
 	return NULL;
 }
