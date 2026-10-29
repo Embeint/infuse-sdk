@@ -1,0 +1,14 @@
+# Kconfig symbols referenced by imported modules (sdk-nrf, nrfxlib) that are
+# not defined by the Zephyr revision used by Infuse-IoT. These references are
+# guarded by conditions that are never true for our builds, so the undefined
+# symbol warnings in Kconfig files outside this repository are ignored.
+#
+# Consumed by check_compliance.py through UNDEF_KCONFIG_INSIDE_ALLOWLIST_FILE.
+CMSIS_DSP_FASTMATH
+CMSIS_DSP_MATRIX
+CMSIS_DSP_STATISTICS
+CMSIS_DSP_TRANSFORM
+DT_HAS_NORDIC_NRF71_ANTSW_ENABLED
+IS_BOOTLOADER_IMG
+SOC_NRF54LC10A
+SOC_NRF9251_CPUAPP
