@@ -53,6 +53,11 @@ manifest:
       path: modules/lib/memfault
       revision: 1.47.1
       remote: memfault
+    - name: mm-iot-zephyr
+      path: modules/lib/morsemicro
+      revision: fcd2e42351b8e54ce45e3a4d40af4511682b763f
+      # Pulls in mm-iot-sdk and morse-firmware (chip firmware + BCF files)
+      submodules: true
 
   self:
     path: infuse-sdk
