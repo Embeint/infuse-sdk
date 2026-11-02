@@ -1,0 +1,53 @@
+/*
+ * Copyright (c) 2026 Embeint Holdings Pty Ltd
+ * SPDX-License-Identifier: FSL-1.1-ALv2
+ *
+ * Morse Micro MM6108-EKH05 and MM8108-EKH05 evaluation kits
+ */
+
+#include "morsemicro_stm32u585xx_common.dtsi"
+
+/ {
+	aliases {
+		environmental0 = &sht40;
+		fuel-gauge0 = &fuel_gauge;
+		imu0 = &iis328;
+	};
+
+	/* Battery voltage measured on the VBAT pin.
+	 * On this board it is a regulated 3.3V rail, not the raw input.
+	 */
+	fuel_gauge: fuel_gauge {
+		compatible = "zephyr,fuel-gauge-composite";
+		source-primary = <&vbat4>;
+	};
+
+	/* Blue-NRG2 controller does not support extended advertising, so we can only
+	 * use ePacket data over GATT.
+	 */
+	epacket_bt_peripheral: epacket_bt_peripheral {
+		compatible = "embeint,epacket-bt-peripheral";
+	};
+
+	data_logger_bt_peripheral: data_logger_bt_peripheral {
+		compatible = "embeint,data-logger-epacket", "embeint,data-logger";
+		epacket = <&epacket_bt_peripheral>;
+
+		tdf_logger_bt_peripheral: tdf_logger_bt_peripheral {
+			compatible = "embeint,tdf-data-logger";
+		};
+	};
+
+	epacket_bt_central: epacket_bt_central {
+		compatible = "embeint,epacket-bt-central";
+	};
+};
+
+/* Battery voltage monitoring for the fuel gauge */
+&adc4 {
+	status = "okay";
+	st,adc-prescaler = <4>;
+};
+&vbat4 {
+	status = "okay";
+};
