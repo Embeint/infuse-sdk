@@ -61,6 +61,7 @@ static struct bt_gatt_state {
 	/* Next characteristic index to search for a CCC descriptor */
 	uint8_t ccc_search_idx;
 #endif /* CONFIG_BT_GATT_CLIENT */
+	bool disconnect_complete;
 } state[CONFIG_BT_MAX_CONN];
 
 struct bt_disconnect_node {
@@ -598,8 +599,12 @@ static void central_conn_setup(struct bt_conn *conn)
 static void connected(struct bt_conn *conn, uint8_t err)
 {
 	char dst[BT_ADDR_LE_STR_LEN];
-	struct bt_gatt_state *s __maybe_unused = &state[bt_conn_index(conn)];
+	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	int rc __maybe_unused;
+
+	K_SPINLOCK(&disconnect_lock) {
+		s->disconnect_complete = false;
+	}
 
 #ifdef CONFIG_BT_GATT_CLIENT
 	struct bt_conn_info info;
@@ -666,8 +671,6 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	char dst[BT_ADDR_LE_STR_LEN];
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 
-	ARG_UNUSED(s);
-
 #ifdef CONFIG_BT_CONN_AUTO_RSSI
 	k_work_cancel_delayable(&s->rssi_query);
 	s->rssi = 0;
@@ -705,6 +708,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 	struct bt_disconnect_node *node, *nodes;
 
 	K_SPINLOCK(&disconnect_lock) {
+		s->disconnect_complete = true;
 		SYS_SLIST_FOR_EACH_CONTAINER_SAFE(&disconnect_list, node, nodes, node) {
 			if (conn == node->conn) {
 				k_sem_give(&node->sem);
@@ -743,19 +747,32 @@ end:
 
 int bt_conn_disconnect_wait(struct bt_conn *conn, k_timeout_t timeout)
 {
+	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	struct bt_disconnect_node node = {
 		.conn = conn,
 	};
+	struct bt_conn_info info;
+	bool complete;
 	int rc;
 
-	/* Initialise node for list */
 	k_sem_init(&node.sem, 0, 1);
 	K_SPINLOCK(&disconnect_lock) {
 		sys_slist_append(&disconnect_list, &node.node);
+		/* Zephyr exposes DISCONNECTED before the disconnect callback runs. Check both
+		 * the callback and the state, since a connecting link can reuse this slot.
+		 */
+		complete = s->disconnect_complete && bt_conn_get_info(conn, &info) == 0 &&
+			   info.state == BT_CONN_STATE_DISCONNECTED;
 	}
 
-	/* Wait for the connection to terminate */
-	rc = k_sem_take(&node.sem, timeout);
+	/* Wait for the connection to terminate. The semaphore is also taken when the
+	 * disconnection has completed, as GCC otherwise reports the node as dangling
+	 * (-Wdangling-pointer) on the path that skips the wait.
+	 */
+	rc = k_sem_take(&node.sem, complete ? K_NO_WAIT : timeout);
+	if (complete) {
+		rc = 0;
+	}
 	K_SPINLOCK(&disconnect_lock) {
 		sys_slist_find_and_remove(&disconnect_list, &node.node);
 	}
