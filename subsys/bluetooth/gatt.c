@@ -41,6 +41,14 @@ static struct bt_gatt_state {
 	int8_t rssi;
 #endif /* CONFIG_BT_CONN_AUTO_RSSI */
 #ifdef CONFIG_BT_GATT_CLIENT
+	struct bt_gatt_exchange_params mtu_exchange_params;
+	/* Procedures are only restarted from a callback that returns BT_GATT_ITER_STOP, after
+	 * which the host no longer references the previous parameters.
+	 */
+	union {
+		struct bt_gatt_read_params db_hash;
+		struct bt_gatt_discover_params discover;
+	} params;
 	const struct bt_conn_auto_setup_cb *cb;
 	struct bt_conn_auto_discovery *discovery;
 	uint8_t preferred_phy;
@@ -73,8 +81,6 @@ LOG_MODULE_REGISTER(infuse_gatt, LOG_LEVEL_INF);
 
 static const struct bt_uuid_16 ccc_uuid = BT_UUID_INIT_16(BT_UUID_GATT_CCC_VAL);
 static const struct bt_uuid_16 db_hash_uuid = BT_UUID_INIT_16(BT_UUID_GATT_DB_HASH_VAL);
-static struct bt_gatt_exchange_params mtu_exchange_params;
-static struct bt_gatt_read_params db_read_params;
 /* Serialises callback registration against the connection callbacks */
 static struct k_spinlock setup_lock;
 
@@ -130,31 +136,50 @@ void bt_conn_le_auto_setup(struct bt_conn *conn, struct bt_conn_auto_discovery *
 	}
 }
 
+/* Setup can be started from the `bt_conn_le_auto_setup` caller while the connection callbacks
+ * run on the Bluetooth RX thread, so the right to run `conn_setup_cb` is claimed under
+ * `setup_lock` to guarantee it runs at most once.
+ */
 static void connection_done(struct bt_conn *conn)
 {
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
+	const struct bt_conn_auto_setup_cb *cb = NULL;
 
-	/* We will call `conn_setup_cb` */
-	s->connect_cb_run = true;
+	K_SPINLOCK(&setup_lock) {
+		if ((s->cb != NULL) && !s->connect_cb_run) {
+			/* We will call `conn_setup_cb` */
+			s->connect_cb_run = true;
+			cb = s->cb;
+		}
+	}
 
 	/* Run user callback */
-	s->cb->conn_setup_cb(conn, 0, s->cb->user_data);
+	if (cb != NULL) {
+		cb->conn_setup_cb(conn, 0, cb->user_data);
+	}
 }
 
 static void connection_error(struct bt_conn *conn, int err)
 {
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
+	const struct bt_conn_auto_setup_cb *cb = NULL;
 
 	LOG_ERR("Connection setup failed (%d)", err);
 
-	/* We will call `conn_setup_cb` */
-	s->connect_cb_run = true;
+	K_SPINLOCK(&setup_lock) {
+		if ((s->cb != NULL) && !s->connect_cb_run) {
+			/* We will call `conn_setup_cb` */
+			s->connect_cb_run = true;
+			cb = s->cb;
+		}
+		/* Clear state */
+		s->cb = NULL;
+	}
 
 	/* Run user callback */
-	s->cb->conn_setup_cb(conn, err, s->cb->user_data);
-
-	/* Clear state */
-	s->cb = NULL;
+	if (cb != NULL) {
+		cb->conn_setup_cb(conn, err, cb->user_data);
+	}
 }
 
 static void descriptor_discovery(struct bt_conn *conn);
@@ -196,7 +221,6 @@ static uint8_t ccc_discover_cb(struct bt_conn *conn, const struct bt_gatt_attr *
 
 static void descriptor_discovery(struct bt_conn *conn)
 {
-	static struct bt_gatt_discover_params descriptor_params;
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	struct bt_gatt_remote_char *remote_char;
 	bool any_found = false;
@@ -232,14 +256,16 @@ static void descriptor_discovery(struct bt_conn *conn)
 		/* Set up the discovery parameters. Search to the end of the database so that
 		 * the CCC handles of later characteristics are found in the same procedure.
 		 */
-		descriptor_params.uuid = (struct bt_uuid *)&ccc_uuid;
-		descriptor_params.func = ccc_discover_cb;
-		descriptor_params.start_handle = remote_char->attr_start_handle + 1;
-		descriptor_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
-		descriptor_params.type = BT_GATT_DISCOVER_STD_CHAR_DESC;
+		s->params.discover = (struct bt_gatt_discover_params){
+			.uuid = &ccc_uuid.uuid,
+			.func = ccc_discover_cb,
+			.start_handle = remote_char->attr_start_handle + 1,
+			.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE,
+			.type = BT_GATT_DISCOVER_STD_CHAR_DESC,
+		};
 
 		/* Start discovery procedure */
-		rc = bt_gatt_discover(conn, &descriptor_params);
+		rc = bt_gatt_discover(conn, &s->params.discover);
 		if (rc < 0) {
 			connection_error(conn, rc);
 		}
@@ -335,7 +361,6 @@ static uint8_t char_discover_cb(struct bt_conn *conn, const struct bt_gatt_attr 
 
 static void characteristic_discovery(struct bt_conn *conn)
 {
-	static struct bt_gatt_discover_params characteristic_params;
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	int rc;
 
@@ -349,14 +374,15 @@ static void characteristic_discovery(struct bt_conn *conn)
 	}
 
 	/* Set up the discovery parameters for characteristics */
-	characteristic_params.uuid = NULL;
-	characteristic_params.func = char_discover_cb;
-	characteristic_params.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
-	characteristic_params.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
-	characteristic_params.type = BT_GATT_DISCOVER_CHARACTERISTIC;
+	s->params.discover = (struct bt_gatt_discover_params){
+		.func = char_discover_cb,
+		.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE,
+		.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE,
+		.type = BT_GATT_DISCOVER_CHARACTERISTIC,
+	};
 
 	/* Start discovery procedure */
-	rc = bt_gatt_discover(conn, &characteristic_params);
+	rc = bt_gatt_discover(conn, &s->params.discover);
 	if (rc) {
 		connection_error(conn, rc);
 	}
@@ -425,13 +451,17 @@ static void mtu_exchange_cb(struct bt_conn *conn, uint8_t err,
 	}
 
 	/* Read the remote database hash by UUID */
-	db_read_params.func = gatt_db_hash_cb;
-	db_read_params.handle_count = 0;
-	db_read_params.by_uuid.uuid = (struct bt_uuid *)&db_hash_uuid;
-	db_read_params.by_uuid.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE;
-	db_read_params.by_uuid.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE;
+	s->params.db_hash = (struct bt_gatt_read_params){
+		.func = gatt_db_hash_cb,
+		.by_uuid =
+			{
+				.uuid = &db_hash_uuid.uuid,
+				.start_handle = BT_ATT_FIRST_ATTRIBUTE_HANDLE,
+				.end_handle = BT_ATT_LAST_ATTRIBUTE_HANDLE,
+			},
+	};
 
-	rc = bt_gatt_read(conn, &db_read_params);
+	rc = bt_gatt_read(conn, &s->params.db_hash);
 	if (rc < 0) {
 		connection_error(conn, rc);
 	}
@@ -439,10 +469,11 @@ static void mtu_exchange_cb(struct bt_conn *conn, uint8_t err,
 
 static void central_mtu_exchange(struct bt_conn *conn)
 {
+	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	int rc;
 
-	mtu_exchange_params.func = mtu_exchange_cb;
-	rc = bt_gatt_exchange_mtu(conn, &mtu_exchange_params);
+	s->mtu_exchange_params.func = mtu_exchange_cb;
+	rc = bt_gatt_exchange_mtu(conn, &s->mtu_exchange_params);
 	if (rc < 0) {
 		connection_error(conn, rc);
 	}
