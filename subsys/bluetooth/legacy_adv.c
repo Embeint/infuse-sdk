@@ -10,6 +10,7 @@
 #include <zephyr/bluetooth/gap.h>
 #include <zephyr/bluetooth/conn.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/atomic.h>
 
 #include <infuse/bluetooth/legacy_adv.h>
 #include <infuse/fs/kv_store.h>
@@ -33,6 +34,7 @@ BT_CONN_CB_DEFINE(conn_cb) = {
 	.disconnected = legacy_disconnected,
 };
 static struct k_work_delayable start_advertising;
+static atomic_t start_claimed;
 static struct bt_le_ext_adv *adv_set;
 static struct bt_conn *legacy_conn;
 
@@ -132,19 +134,32 @@ int bluetooth_legacy_advertising_run(void)
 {
 	int rc;
 
+	if (!atomic_cas(&start_claimed, 0, 1)) {
+		return -EALREADY;
+	}
+
 	/* Initialise work */
 	k_work_init_delayable(&start_advertising, start_advertising_work);
 
-	/* Create a connectable advertising set */
-	rc = bt_le_ext_adv_create(BT_LE_ADV_CONN_SLOW, &adv_cb, &adv_set);
-	if (rc) {
-		return rc;
+	/* Reuse the advertising set if a previous attempt could not delete it. */
+	if (adv_set == NULL) {
+		rc = bt_le_ext_adv_create(BT_LE_ADV_CONN_SLOW, &adv_cb, &adv_set);
+		if (rc) {
+			goto release_start;
+		}
 	}
 
 	/* Update the Bluetooth device name */
 	rc = bluetooth_name_update();
 	if (rc) {
-		return rc;
+		int delete_rc = bt_le_ext_adv_delete(adv_set);
+
+		if (delete_rc == 0) {
+			adv_set = NULL;
+		} else {
+			LOG_WRN("Failed to delete legacy advertising set (%d)", delete_rc);
+		}
+		goto release_start;
 	}
 
 #ifdef CONFIG_KV_STORE_KEY_DEVICE_NAME
@@ -158,4 +173,8 @@ int bluetooth_legacy_advertising_run(void)
 
 	/* Start advertising */
 	return k_work_reschedule(&start_advertising, K_NO_WAIT);
+
+release_start:
+	atomic_clear(&start_claimed);
+	return rc;
 }
