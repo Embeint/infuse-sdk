@@ -27,6 +27,13 @@
 #include <memfault/metrics/metrics.h>
 #endif /* CONFIG_MEMFAULT_INFUSE_METRICS_BT_CONNECTIONS */
 
+enum setup_phy_state {
+	SETUP_PHY_IDLE,
+	SETUP_PHY_REQUESTING,
+	SETUP_PHY_UPDATED_DURING_REQUEST,
+	SETUP_PHY_WAITING,
+};
+
 static struct bt_gatt_state {
 #ifdef CONFIG_BT_CONN_AUTO_RSSI
 	struct k_work_delayable rssi_query;
@@ -39,6 +46,7 @@ static struct bt_gatt_state {
 	uint8_t preferred_phy;
 	bool connect_cb_run;
 	bool setup_started;
+	enum setup_phy_state phy_state;
 #endif /* CONFIG_BT_GATT_CLIENT */
 } state[CONFIG_BT_MAX_CONN];
 
@@ -80,6 +88,7 @@ void bt_conn_le_auto_setup(struct bt_conn *conn, struct bt_conn_auto_discovery *
 	K_SPINLOCK(&setup_lock) {
 		s->connect_cb_run = false;
 		s->setup_started = false;
+		s->phy_state = SETUP_PHY_IDLE;
 		s->discovery = discovery;
 		s->cb = callbacks;
 		s->preferred_phy = preferred_phy;
@@ -407,28 +416,39 @@ static void mtu_exchange_cb(struct bt_conn *conn, uint8_t err,
 	}
 }
 
-#ifdef CONFIG_BT_USER_PHY_UPDATE
-
-static void phy_updated(struct bt_conn *conn, struct bt_conn_le_phy_info *param)
+static void central_mtu_exchange(struct bt_conn *conn)
 {
-	struct bt_conn_info info;
 	int rc;
 
-	LOG_DBG("PHY updated: %02X %02X", param->rx_phy, param->tx_phy);
-
-	/* This can only possibly fail if the connection type is not BT_CONN_TYPE_LE */
-	rc = bt_conn_get_info(conn, &info);
-	__ASSERT_NO_MSG(rc == 0);
-	if (info.role != BT_CONN_ROLE_CENTRAL) {
-		/* We didn't initiate this connection */
-		return;
-	}
-
-	/* Continue setting up connection with MTU exchange */
 	mtu_exchange_params.func = mtu_exchange_cb;
 	rc = bt_gatt_exchange_mtu(conn, &mtu_exchange_params);
 	if (rc < 0) {
 		connection_error(conn, rc);
+	}
+}
+
+#ifdef CONFIG_BT_USER_PHY_UPDATE
+
+static void phy_updated(struct bt_conn *conn, struct bt_conn_le_phy_info *param)
+{
+	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
+	bool continue_setup = false;
+
+	LOG_DBG("PHY updated: %02X %02X", param->rx_phy, param->tx_phy);
+
+	/* A PHY event can arrive before the command returns. Let the caller handle the
+	 * transition in that case, after it knows whether the controller accepted the request.
+	 */
+	K_SPINLOCK(&setup_lock) {
+		if (s->phy_state == SETUP_PHY_REQUESTING) {
+			s->phy_state = SETUP_PHY_UPDATED_DURING_REQUEST;
+		} else if (s->phy_state == SETUP_PHY_WAITING) {
+			s->phy_state = SETUP_PHY_IDLE;
+			continue_setup = s->cb != NULL;
+		}
+	}
+	if (continue_setup) {
+		central_mtu_exchange(conn);
 	}
 }
 
@@ -437,6 +457,8 @@ static bool central_phy_request(struct bt_conn *conn)
 {
 	struct bt_gatt_state *s = &state[bt_conn_index(conn)];
 	struct bt_conn_info info;
+	bool wait_for_update = false;
+	bool cancelled;
 	int rc;
 
 	if (s->preferred_phy == BT_GAP_LE_PHY_NONE) {
@@ -462,17 +484,37 @@ static bool central_phy_request(struct bt_conn *conn)
 		.pref_tx_phy = s->preferred_phy,
 	};
 
-	rc = bt_conn_le_phy_update(conn, &phy_params);
-	if (rc == 0) {
-		/* Waiting for PHY update callback */
-	} else if (rc == -EIO) {
-		/* Requested PHY not supported, fallthrough to MTU exchange */
-		LOG_WRN("Unsupported PHY request %02X", s->preferred_phy);
-	} else {
-		/* Some other failure */
-		connection_error(conn, rc);
+	/* Set before requesting in case the update completes before the call returns */
+	K_SPINLOCK(&setup_lock) {
+		cancelled = s->cb == NULL;
+		if (!cancelled) {
+			s->phy_state = SETUP_PHY_REQUESTING;
+		}
 	}
-	return rc != -EIO;
+	if (cancelled) {
+		return true;
+	}
+
+	rc = bt_conn_le_phy_update(conn, &phy_params);
+	K_SPINLOCK(&setup_lock) {
+		cancelled = s->phy_state == SETUP_PHY_IDLE;
+		if (rc == 0 && s->phy_state == SETUP_PHY_REQUESTING) {
+			s->phy_state = SETUP_PHY_WAITING;
+			wait_for_update = true;
+		} else {
+			s->phy_state = SETUP_PHY_IDLE;
+		}
+	}
+	if (cancelled || wait_for_update) {
+		return true;
+	}
+	if (rc == -EIO) {
+		LOG_WRN("Unsupported PHY request %02X", s->preferred_phy);
+	} else if (rc != 0) {
+		connection_error(conn, rc);
+		return true;
+	}
+	return false;
 }
 
 #else
@@ -488,19 +530,8 @@ static bool central_phy_request(struct bt_conn *conn)
 
 static void central_conn_setup(struct bt_conn *conn)
 {
-	int rc;
-
-	/* First action, request PHY update if preferred PHY set */
-	if (central_phy_request(conn)) {
-		/* MTU exchange triggered by PHY update */
-		return;
-	}
-
-	/* First action if no PHY update, request MTU update */
-	mtu_exchange_params.func = mtu_exchange_cb;
-	rc = bt_gatt_exchange_mtu(conn, &mtu_exchange_params);
-	if (rc < 0) {
-		connection_error(conn, rc);
+	if (!central_phy_request(conn)) {
+		central_mtu_exchange(conn);
 	}
 }
 
@@ -592,6 +623,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
 		cb = s->cb;
 		connect_cb_run = s->connect_cb_run;
 		s->connect_cb_run = true;
+		s->phy_state = SETUP_PHY_IDLE;
 		s->cb = NULL;
 	}
 	if (cb) {
