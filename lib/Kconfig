@@ -54,6 +54,19 @@ config INFUSE_CUSTOM_IDENTIFIERS
 	  Allowing other sources to supply an implementation of infuse_device_id allows for
 	  custom storage locations and layouts.
 
+config INFUSE_POSIX_RANDOM_DEVICE_ID
+	bool "Randomise the device ID on each boot"
+	depends on SOC_POSIX && !SOC_SERIES_BSIM_NRFXX
+	depends on !INFUSE_CUSTOM_IDENTIFIERS
+	depends on !INFUSE_SECURITY_TEST_CREDENTIALS
+	help
+	  Randomise the lower 24 bits of the default POSIX device ID
+	  (0x0000000001000000) on each boot, using the host random number
+	  generator. This allows multiple instances of an application to run
+	  at the same time with unique device IDs.
+
+	  The ID is consistent for the lifetime of the process.
+
 if INFUSE_COMMON_BOOT
 
 config INFUSE_COMMON_BOOT_INIT_PRIORITY
