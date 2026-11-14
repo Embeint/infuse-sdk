@@ -414,7 +414,7 @@ static int epacket_udp_loop(void *a, void *b, void *c)
 	(void)KV_STORE_WRITE(KV_KEY_EPACKET_UDP_PORT, &udp_port);
 
 	local_addr.sin_family = AF_INET;
-	local_addr.sin_port = htons(6200);
+	local_addr.sin_port = htons(CONFIG_EPACKET_INTERFACE_UDP_LOCAL_PORT);
 
 	for (;;) {
 		/* Wait until we have network connectivity */
@@ -475,7 +475,11 @@ static int epacket_udp_loop(void *a, void *b, void *c)
 			LOG_ERR("Failed to bind socket (%d)", errno);
 			goto socket_error;
 		}
-		LOG_INF("Waiting for UDP packets on port %d", ntohs(local_addr.sin_port));
+		if (local_addr.sin_port == 0) {
+			LOG_INF("Waiting for UDP packets on ephemeral port");
+		} else {
+			LOG_INF("Waiting for UDP packets on port %d", ntohs(local_addr.sin_port));
+		}
 		MEMFAULT_METRIC_TIMER_START(epacket_udp_connected);
 
 		/* Send the key IDs before callbacks, so the cloud proactively has them before
