@@ -81,7 +81,7 @@ Periodic Behaviour
      - Announce, battery, environmental, location and network state
    * - Battery
      - 30 seconds
-     -
+     - First run immediately after boot
    * - Environmental
      - 30 seconds
      - If ``environmental0`` exists
