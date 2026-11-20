@@ -8,6 +8,30 @@ config LTE_GATEWAY_DEFAULT_MAXIMUM_UPLINK_THROUGHPUT_KBPS
 	default 175 if SOC_SERIES_NRF91
 	default 0
 
+config LTE_GATEWAY_DEFERRED_START_BATTERY_MV
+	int "Battery voltage required before enabling LTE and Bluetooth scanning (mV)"
+	depends on TASK_RUNNER_TASK_BATTERY
+	default 0
+	help
+	  When non-zero, the LTE interface is not brought up and Bluetooth
+	  advertising reception (scanning) is not started until the battery
+	  task reports a voltage greater than or equal to this value.
+	  Once the threshold has been reached the interfaces remain enabled,
+	  regardless of later battery measurements.
+	  A value of 0 enables the interfaces immediately on boot.
+
+config LTE_GATEWAY_DEFERRED_START_TIMEOUT_MIN
+	int "Maximum time to wait for the battery threshold (minutes)"
+	depends on LTE_GATEWAY_DEFERRED_START_BATTERY_MV > 0
+	default 240
+	help
+	  Maximum time to wait for LTE_GATEWAY_DEFERRED_START_BATTERY_MV to be
+	  reached before enabling the interfaces anyway. This prevents a device
+	  that never reports a valid battery voltage (for example due to a
+	  failing fuel gauge) from staying permanently unreachable, as the
+	  LTE connection is required for remote recovery.
+	  A value of 0 waits indefinitely.
+
 # Default RPCs (if hardware supports)
 configdefault INFUSE_RPC_COMMAND_BT_FILE_COPY_BASIC
 	default y

@@ -51,6 +51,21 @@ On nRF91 devices the application requests a default Bluetooth throughput limit o
 The value is only written if the key does not already exist. The default is controlled by
 ``CONFIG_LTE_GATEWAY_DEFAULT_MAXIMUM_UPLINK_THROUGHPUT_KBPS``.
 
+Deferred Start
+**************
+
+By default the LTE interface is enabled immediately on boot. Battery powered gateways can instead
+wait for the battery to charge by setting ``CONFIG_LTE_GATEWAY_DEFERRED_START_BATTERY_MV``. When
+non-zero, the LTE interface is not enabled and Bluetooth scanning is not started until the battery
+task reports a voltage at or above this value. Once enabled, the interfaces stay on regardless of
+later battery measurements. Bluetooth advertising and connections, and the periodic tasks, run as
+normal while waiting.
+
+The wait is limited by ``CONFIG_LTE_GATEWAY_DEFERRED_START_TIMEOUT_MIN`` (default 4 hours), after
+which the interfaces are enabled anyway. This keeps a device that never reports a valid battery
+voltage, for example due to a failing fuel gauge, reachable for remote recovery. A value of 0 waits
+indefinitely.
+
 Bluetooth Forwarding
 ********************
 
@@ -96,8 +111,9 @@ logged to flash.
 LEDs
 ****
 
-On boot all LEDs flash 5 times. Afterwards one LED pulses every 5 seconds to indicate the
-connection state:
+While waiting for a deferred start (see `Deferred Start`_), ``led0`` pulses for 50 ms every 5
+seconds. Once the radios are enabled all LEDs flash 5 times, then one LED pulses every 5 seconds to
+indicate the connection state:
 
 .. list-table::
    :header-rows: 1
