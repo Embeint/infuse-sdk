@@ -7,15 +7,33 @@ common:
     - tdf
   min_flash: 64
   min_ram: 32
-  platform_allow:
-    - mps2/an385
-  integration_platforms:
-    - mps2/an385
 tests:
-  lib.security: {}
+  lib.security:
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385
   lib.security.alternate_cloud:
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385
     extra_configs:
       - CONFIG_INFUSE_SECURITY_CLOUD_CONFIG_FILE="alternate_cloud_config.yaml"
   lib.security.secondary_remote:
+    platform_allow:
+      - mps2/an385
+    integration_platforms:
+      - mps2/an385
+    extra_configs:
+      - CONFIG_INFUSE_SECURITY_SECONDARY_REMOTE_ENABLE=y
+  # Persistent keys live in the secure image under TF-M, outside the reach of the
+  # non-secure ITS API, so key deletion must be validated there as well.
+  lib.security.tfm:
+    tags: trusted-firmware-m
+    platform_allow:
+      - mps2/an521/cpu0/ns
+    integration_platforms:
+      - mps2/an521/cpu0/ns
     extra_configs:
       - CONFIG_INFUSE_SECURITY_SECONDARY_REMOTE_ENABLE=y
