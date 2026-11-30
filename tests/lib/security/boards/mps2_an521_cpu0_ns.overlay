@@ -1,0 +1,41 @@
+/*
+ * The non-secure MPS2 AN521 has no simulated flash for the KV store,
+ * mirror the storage partition from the AN385.
+ */
+
+/* The TF-M image layout partitions have no non-secure flash driver. Keep them
+ * out of the flash map, they are still referenced for linking and signing.
+ */
+&{/reserved-memory@0/partitions} {
+	status = "disabled";
+};
+/ {
+	chosen {
+		infuse,kv-partition = &storage_partition;
+	};
+
+	sim_flash_controller: sim_flash_controller {
+		compatible = "zephyr,sim-flash";
+		#address-cells = <1>;
+		#size-cells = <1>;
+		erase-value = <0x00>;
+
+		flash_sim0: flash_sim@0 {
+			compatible = "soc-nv-flash";
+			reg = <0x00000000 0x8000>;
+			erase-block-size = <1024>;
+			write-block-size = <4>;
+
+			partitions {
+				compatible = "fixed-partitions";
+				#address-cells = <1>;
+				#size-cells = <1>;
+
+				storage_partition: partition@0 {
+					label = "storage_partition";
+					reg = <0x00000000 0x8000>;
+				};
+			};
+		};
+	};
+};

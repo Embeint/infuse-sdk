@@ -12,6 +12,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/random/random.h>
 
+#include <psa/crypto.h>
 #include <psa/internal_trusted_storage.h>
 
 #include <infuse/security.h>
@@ -24,10 +25,38 @@
 
 static int psa_free_infuse_init(void)
 {
+#ifdef CONFIG_BUILD_WITH_TFM
+	/* PSA state lives in the secure image and cannot be reset. Release the volatile keys
+	 * derived by the previous initialisation, as a reboot would, to avoid exhausting the
+	 * secure key slots.
+	 */
+	(void)psa_destroy_key(infuse_security_device_sign_key());
+#ifdef CONFIG_INFUSE_SECURITY_SECONDARY_REMOTE_ENABLE
+	(void)psa_destroy_key(infuse_security_secondary_device_sign_key());
+#endif /* CONFIG_INFUSE_SECURITY_SECONDARY_REMOTE_ENABLE */
+	infuse_security_network_keys_unload();
+#else
 	/* Reset PSA configuration */
 	mbedtls_psa_crypto_free();
+#endif /* CONFIG_BUILD_WITH_TFM */
 
 	return infuse_security_init();
+}
+
+/* Fingerprint the shared secret behind a derived signing key. The secret cannot be exported,
+ * but the AEAD output for a fixed nonce and plaintext changes whenever the secret does. The key
+ * identifier is not sufficient, as it is only a CRC over the public keys.
+ */
+static void sign_key_fingerprint(psa_key_id_t sign_key, uint8_t fingerprint[32])
+{
+	static const uint8_t nonce[12] = {0};
+	static const uint8_t plaintext[16] = {0};
+	size_t olen;
+
+	zassert_equal(PSA_SUCCESS, psa_aead_encrypt(sign_key, PSA_ALG_CHACHA20_POLY1305, nonce,
+						    sizeof(nonce), NULL, 0, plaintext,
+						    sizeof(plaintext), fingerprint, 32, &olen));
+	zassert_equal(32, olen);
 }
 
 static void default_init(void)
@@ -68,6 +97,8 @@ ZTEST(security, test_root_reset)
 	uint8_t root_public_key_initial[32];
 	uint8_t root_public_key_check[32];
 	uint32_t root_key_id_initial;
+	uint8_t sign_initial[32];
+	uint8_t sign_check[32];
 	int rc;
 
 	default_init();
@@ -76,6 +107,7 @@ ZTEST(security, test_root_reset)
 	root_key_id_initial = infuse_security_device_key_identifier();
 	rc = infuse_security_device_public_key(root_public_key_initial);
 	zassert_equal(0, rc);
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_initial);
 
 	/* Re-initialise once, should be no change */
 	rc = infuse_security_init();
@@ -102,6 +134,10 @@ ZTEST(security, test_root_reset)
 	rc = memcmp(root_public_key_initial, root_public_key_check,
 		    sizeof(root_public_key_initial));
 	zassert_not_equal(0, rc);
+
+	/* The cached shared secret must have been regenerated for the new keypair */
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_check);
+	zassert_not_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
 }
 
 ZTEST(security, test_cloud_key_fingerprint_rotation)
@@ -110,14 +146,16 @@ ZTEST(security, test_cloud_key_fingerprint_rotation)
 	uint64_t fingerprint_readback;
 	uint8_t root_public_key_initial[32];
 	uint8_t root_public_key_check[32];
+	uint8_t sign_initial[32];
+	uint8_t sign_check[32];
 	uint32_t root_key_id_initial;
 	size_t olen;
 	int rc;
-
 	default_init();
 
 	root_key_id_initial = infuse_security_device_key_identifier();
 	zassert_equal(0, infuse_security_device_public_key(root_public_key_initial));
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_initial);
 
 	/* Simulate an upgrade from firmware built with a different cloud public key. */
 	zassert_equal(PSA_SUCCESS,
@@ -131,6 +169,10 @@ ZTEST(security, test_cloud_key_fingerprint_rotation)
 	zassert_not_equal(0, memcmp(root_public_key_initial, root_public_key_check,
 				    sizeof(root_public_key_initial)));
 
+	/* Shared secrets cached for the previous identity must not be reused */
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_check);
+	zassert_not_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
+
 	/* The current fingerprint is committed after successful initialisation. */
 	zassert_equal(PSA_SUCCESS,
 		      psa_its_get(INFUSE_CLOUD_PUBLIC_KEY_FINGERPRINT_ID, 0,
@@ -141,12 +183,15 @@ ZTEST(security, test_cloud_key_fingerprint_rotation)
 	/* A subsequent boot with the same fingerprint retains the new identity. */
 	root_key_id_initial = infuse_security_device_key_identifier();
 	memcpy(root_public_key_initial, root_public_key_check, sizeof(root_public_key_initial));
+	memcpy(sign_initial, sign_check, sizeof(sign_initial));
 	zassert_equal(0, psa_free_infuse_init());
 	zassert_equal(0, infuse_security_device_public_key(root_public_key_check));
 	zassert_equal(root_key_id_initial, infuse_security_device_key_identifier());
 	rc = memcmp(root_public_key_initial, root_public_key_check,
 		    sizeof(root_public_key_initial));
 	zassert_equal(0, rc);
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_check);
+	zassert_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
 }
 
 ZTEST(security, test_cloud_key_fingerprint_default_adoption)
@@ -154,6 +199,8 @@ ZTEST(security, test_cloud_key_fingerprint_default_adoption)
 	uint64_t fingerprint_readback;
 	uint8_t root_public_key_initial[32];
 	uint8_t root_public_key_check[32];
+	uint8_t sign_initial[32];
+	uint8_t sign_check[32];
 	uint32_t root_key_id_initial;
 	size_t olen;
 
@@ -161,6 +208,7 @@ ZTEST(security, test_cloud_key_fingerprint_default_adoption)
 
 	root_key_id_initial = infuse_security_device_key_identifier();
 	zassert_equal(0, infuse_security_device_public_key(root_public_key_initial));
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_initial);
 
 	/* Firmware predating fingerprint persistence has an identity but no marker. */
 	zassert_equal(PSA_SUCCESS, psa_its_remove(INFUSE_CLOUD_PUBLIC_KEY_FINGERPRINT_ID));
@@ -172,11 +220,15 @@ ZTEST(security, test_cloud_key_fingerprint_default_adoption)
 	zassert_equal(root_key_id_initial, infuse_security_device_key_identifier());
 	zassert_equal(0, memcmp(root_public_key_initial, root_public_key_check,
 				sizeof(root_public_key_initial)));
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_check);
+	zassert_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
 #else
 	/* A device jumping directly to another key must still rotate its identity. */
 	zassert_not_equal(root_key_id_initial, infuse_security_device_key_identifier());
 	zassert_not_equal(0, memcmp(root_public_key_initial, root_public_key_check,
 				    sizeof(root_public_key_initial)));
+	sign_key_fingerprint(infuse_security_device_sign_key(), sign_check);
+	zassert_not_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
 #endif
 	zassert_equal(PSA_SUCCESS,
 		      psa_its_get(INFUSE_CLOUD_PUBLIC_KEY_FINGERPRINT_ID, 0,
@@ -244,8 +296,11 @@ ZTEST(security, test_network_key_update)
 ZTEST(security, test_secondary_shared_secret)
 {
 #ifdef CONFIG_INFUSE_SECURITY_SECONDARY_REMOTE_ENABLE
+	uint64_t fingerprint = INFUSE_CLOUD_PUBLIC_KEY_FINGERPRINT ^ 1;
 	struct kv_secondary_remote_public_key remote;
 	uint8_t secondary_readback[32];
+	uint8_t sign_initial[32];
+	uint8_t sign_check[32];
 	psa_key_id_t primary_psa_id;
 	psa_key_id_t secondary_psa_id;
 	psa_key_id_t secondary_sign_psa_id;
@@ -305,6 +360,16 @@ ZTEST(security, test_secondary_shared_secret)
 	zassert_not_equal(PSA_KEY_ID_NULL, secondary_psa_id);
 	zassert_not_equal(PSA_KEY_ID_NULL, secondary_sign_psa_id);
 	zassert_mem_equal(remote.public_key, secondary_readback, sizeof(secondary_readback));
+
+	/* Cloud key rotation must also regenerate the cached secondary shared secret */
+	sign_key_fingerprint(secondary_sign_psa_id, sign_initial);
+	zassert_equal(PSA_SUCCESS,
+		      psa_its_set(INFUSE_CLOUD_PUBLIC_KEY_FINGERPRINT_ID, sizeof(fingerprint),
+				  &fingerprint, PSA_STORAGE_FLAG_NONE));
+	zassert_equal(0, psa_free_infuse_init());
+	zassert_not_equal(secondary_key_id, infuse_security_secondary_device_key_identifier());
+	sign_key_fingerprint(infuse_security_secondary_device_sign_key(), sign_check);
+	zassert_not_equal(0, memcmp(sign_initial, sign_check, sizeof(sign_initial)));
 
 	/* Can delete cached device key */
 	zassert_equal(0, infuse_security_secondary_device_key_reset());
