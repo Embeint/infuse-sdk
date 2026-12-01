@@ -320,6 +320,49 @@ static void main_gateway_scan_suspend(void)
 	PASS("Scan suspend passed\n");
 }
 
+static void main_gateway_scan_suspend_wdog(void)
+{
+	const struct device *epacket_bt_adv = DEVICE_DT_GET(DT_NODELABEL(epacket_bt_adv));
+	int rc;
+
+	common_init();
+	epacket_set_receive_handler(epacket_bt_adv, epacket_bt_adv_receive_handler);
+	rc = epacket_receive(epacket_bt_adv, K_FOREVER);
+	if (rc < 0) {
+		FAIL("Failed to start ePacket receive (%d)\n", rc);
+		return;
+	}
+	if (k_sem_take(&epacket_adv_received, K_MSEC(1100)) != 0) {
+		FAIL("Failed to receive ePacket\n");
+		return;
+	}
+
+	/* Suspend for longer than the scan watchdog period */
+	epacket_bt_adv_scan_suspend();
+	k_sem_reset(&epacket_adv_received);
+	if (k_sem_take(&epacket_adv_received,
+		       K_SECONDS(2 * CONFIG_EPACKET_INTERFACE_BT_ADV_SCAN_WATCHDOG_SEC + 1)) !=
+	    -EAGAIN) {
+		FAIL("Scan watchdog restarted scanning while suspended\n");
+		return;
+	}
+
+	/* Scanning restarts on resume */
+	epacket_bt_adv_scan_resume();
+	if (k_sem_take(&epacket_adv_received, K_MSEC(1100)) != 0) {
+		FAIL("Failed to receive ePacket after resume\n");
+		return;
+	}
+
+	rc = epacket_receive(epacket_bt_adv, K_NO_WAIT);
+	if (rc < 0) {
+		FAIL("Failed to stop ePacket receive (%d)\n", rc);
+		return;
+	}
+
+	PASS("Scan watchdog respected suspension\n");
+}
+
 static void main_gateway_scan_wdog(void)
 {
 	const struct device *epacket_bt_adv = DEVICE_DT_GET(DT_NODELABEL(epacket_bt_adv));
@@ -4418,6 +4461,13 @@ static const struct bst_test_instance epacket_gateway[] = {
 		.test_pre_init_f = test_init,
 		.test_tick_f = test_tick,
 		.test_main_f = main_gateway_scan_suspend,
+	},
+	{
+		.test_id = "epacket_bt_gateway_scan_suspend_wdog",
+		.test_descr = "Scan watchdog does not restart scanning while suspended",
+		.test_pre_init_f = test_init,
+		.test_tick_f = test_tick,
+		.test_main_f = main_gateway_scan_suspend_wdog,
 	},
 	{
 		.test_id = "epacket_bt_gateway_scan_wdog",
