@@ -49,6 +49,8 @@ static K_FIFO_DEFINE(tx_buf_queue);
 static struct bt_le_ext_adv *adv_set;
 static enum epacket_flags_bt_adv interface_flags;
 static bool adv_set_active;
+/* Scanning requested through epacket_receive, protected by scan_control */
+static bool scan_desired;
 static uint8_t scan_suspended;
 static K_SEM_DEFINE(scan_control, 1, 1);
 
@@ -286,6 +288,7 @@ static int epacket_bt_adv_receive_control(const struct device *dev, bool enable)
 	int rc = 0;
 
 	k_sem_take(&scan_control, K_FOREVER);
+	scan_desired = enable;
 	if (enable) {
 		if (scan_suspended == 0) {
 			/* Scanning has been temporarily blocked */
@@ -308,6 +311,15 @@ static void scan_rx_watchdog_expired(struct k_work *work)
 	const uint32_t reboot_age =
 		CONFIG_EPACKET_INTERFACE_BT_ADV_SCAN_WATCHDOG_MIN_REBOOT_AGE_SEC;
 	int rc;
+
+	k_sem_take(&scan_control, K_FOREVER);
+	if (!scan_desired || (scan_suspended > 0)) {
+		/* Scanning was stopped or suspended after the watchdog was scheduled.
+		 * The watchdog is rescheduled when scanning is restarted or resumed.
+		 */
+		k_sem_give(&scan_control);
+		return;
+	}
 
 	LOG_WRN("Scan RX watchdog expired, restarting scan");
 	rc = bt_le_scan_stop();
@@ -333,6 +345,7 @@ static void scan_rx_watchdog_expired(struct k_work *work)
 		/* Restart the watchdog */
 		infuse_work_reschedule(&scan_watchdog_work, SCAN_WDOG_TIMEOUT);
 	}
+	k_sem_give(&scan_control);
 }
 
 void epacket_bt_adv_scan_suspend(void)
@@ -340,7 +353,7 @@ void epacket_bt_adv_scan_suspend(void)
 	int rc;
 
 	k_sem_take(&scan_control, K_FOREVER);
-	if (k_work_delayable_is_pending(&scan_watchdog_work) && (scan_suspended == 0)) {
+	if (scan_desired && (scan_suspended == 0)) {
 		/* Scanning is currently ongoing, cancel it */
 		LOG_INF("Suspending scanning");
 		rc = bt_le_scan_stop();
@@ -358,13 +371,15 @@ void epacket_bt_adv_scan_resume(void)
 
 	k_sem_take(&scan_control, K_FOREVER);
 	scan_suspended -= 1;
-	if (k_work_delayable_is_pending(&scan_watchdog_work) && (scan_suspended == 0)) {
+	if (scan_desired && (scan_suspended == 0)) {
 		/* Scanning is still desired by the application */
 		LOG_INF("Resuming scanning");
 		rc = bt_le_scan_start(&scan_param, scan_cb);
 		if (rc != 0) {
 			LOG_ERR("Failed to restart scanning (%d)", rc);
 		}
+		/* Watchdog may have expired while suspended */
+		infuse_work_reschedule(&scan_watchdog_work, SCAN_WDOG_TIMEOUT);
 	}
 	k_sem_give(&scan_control);
 }
