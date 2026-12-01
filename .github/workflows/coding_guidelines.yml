@@ -32,9 +32,11 @@ jobs:
         pip install -r scripts/requirements-actions.txt --require-hashes
 
     - name: Install Packages
+      timeout-minutes: 5
       run: |
-        sudo apt-get update
-        sudo apt-get install coccinelle
+        APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+        sudo apt-get $APT_OPTS update
+        sudo apt-get $APT_OPTS install -y --no-install-recommends coccinelle
 
     - name: Run Coding Guidelines Checks
       continue-on-error: true

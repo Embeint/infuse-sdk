@@ -102,11 +102,13 @@ jobs:
 
     - name: install-pkgs
       shell: bash
+      timeout-minutes: 10
       run: |
-        sudo apt-get update
-        sudo apt-get install -y ninja-build graphviz lcov mscgen
+        APT_OPTS="-o Acquire::Retries=3 -o Acquire::http::Timeout=30"
+        sudo apt-get $APT_OPTS update
+        sudo apt-get $APT_OPTS install -y ninja-build graphviz lcov mscgen
         rm -rf doxygen-*
-        wget --no-verbose "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
+        wget --no-verbose --timeout=30 --tries=3 "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
         echo "${DOXYGEN_MD5SUM}  doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz" | md5sum -c
         if [ $? -ne 0 ]; then
           echo "Failed to verify doxygen tarball"
