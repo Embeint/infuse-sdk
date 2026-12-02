@@ -11,6 +11,9 @@ description: |
   Colour components are 0-255 and already scaled by the LED brightness,
   allowing external tooling to render the LED state.
 
+  `scripts/led_grid.py` runs a grid of application instances and renders
+  their LEDs from this output.
+
   Example:
 
     rgb_led: rgb-led {
