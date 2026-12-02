@@ -12,3 +12,12 @@ config LP581X
 
 	  LP581X LED drivers have 3 (LP5815/LP5817) or 4 (LP5814/LP5816)
 	  channels. Each channel can drive up to 25.5 mA per LED.
+
+config LED_NATIVE_SIM
+	bool "Emulated LED controller for native_sim"
+	default y
+	depends on DT_HAS_EMBEINT_LED_NATIVE_SIM_ENABLED
+	depends on ARCH_POSIX
+	help
+	  Emulated LED controller that prints LED state changes to the host
+	  stdout, for rendering by external tooling.

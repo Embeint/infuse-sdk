@@ -6,7 +6,23 @@
  * Application overlay for other devices
  */
 
+#include <zephyr/dt-bindings/led/led.h>
+
 generic_sim_sensor: generic_sim_sensor {
 	compatible = "zephyr,generic-sim-sensor";
 	status = "okay";
+};
+
+test_led_native_sim: led_native_sim {
+	compatible = "embeint,led-native-sim";
+
+	led_0 {
+		index = <0>;
+		color-mapping = <LED_COLOR_ID_RED>, <LED_COLOR_ID_GREEN>, <LED_COLOR_ID_BLUE>;
+	};
+
+	led_1 {
+		index = <1>;
+		color-mapping = <LED_COLOR_ID_WHITE>;
+	};
 };
