@@ -1,0 +1,36 @@
+# Copyright (c) 2026 Embeint Holdings Pty Ltd
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Emulated LED controller for native_sim.
+
+  Every LED state change is printed to the host stdout as a single line:
+
+    @LED <node name> <led index> <red> <green> <blue>
+
+  Colour components are 0-255 and already scaled by the LED brightness,
+  allowing external tooling to render the LED state.
+
+  Example:
+
+    rgb_led: rgb-led {
+      compatible = "embeint,led-native-sim";
+
+      led_0 {
+        index = <0>;
+        color-mapping = <LED_COLOR_ID_RED>,
+                        <LED_COLOR_ID_GREEN>,
+                        <LED_COLOR_ID_BLUE>;
+      };
+    };
+
+compatible: "embeint,led-native-sim"
+
+include: led-controller.yaml
+
+child-binding:
+  properties:
+    index:
+      required: true
+    color-mapping:
+      required: true
