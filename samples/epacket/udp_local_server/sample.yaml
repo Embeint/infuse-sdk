@@ -1,0 +1,28 @@
+sample:
+  description: ePacket UDP to a local server with a custom cloud key
+  name: ePacket UDP local server
+common:
+  tags:
+    - epacket
+    - data_logger
+    - kv_store
+    - math
+    - net
+    - reboot
+    - rpc
+    - security
+    - states
+    - task_runner
+    - tdf
+    - time
+    - watchdog
+    - zbus
+  build_only: true
+  required_snippets:
+    - infuse
+tests:
+  sample.epacket.udp_local_server:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim

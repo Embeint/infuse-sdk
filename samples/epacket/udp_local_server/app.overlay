@@ -1,0 +1,36 @@
+/*
+ * Copyright (c) 2026 Embeint Holdings Pty Ltd
+ * SPDX-License-Identifier: FSL-1.1-ALv2
+ */
+
+#include <zephyr/dt-bindings/led/led.h>
+
+/ {
+	aliases {
+		rgb-led = &rgb_led;
+	};
+
+	/* Emulated RGB LED, state is printed to stdout for `infuse-sdk/scripts/led_grid.py` */
+	rgb_led: rgb-led {
+		compatible = "embeint,led-native-sim";
+
+		led_0 {
+			index = <0>;
+			color-mapping = <LED_COLOR_ID_RED>, <LED_COLOR_ID_GREEN>,
+					<LED_COLOR_ID_BLUE>;
+		};
+	};
+
+	epacket_udp: epacket_udp {
+		compatible = "embeint,epacket-udp";
+	};
+
+	data_logger_udp: data_logger_udp {
+		compatible = "embeint,data-logger-epacket", "embeint,data-logger";
+		epacket = <&epacket_udp>;
+
+		tdf_logger_udp: tdf_logger_udp {
+			compatible = "embeint,tdf-data-logger";
+		};
+	};
+};
