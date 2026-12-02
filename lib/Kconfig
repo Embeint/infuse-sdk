@@ -67,6 +67,9 @@ config INFUSE_POSIX_RANDOM_DEVICE_ID
 
 	  The ID is consistent for the lifetime of the process.
 
+	  On native_sim, an ID provided with the `-infuse_id` command line
+	  option takes precedence over the randomised ID.
+
 if INFUSE_COMMON_BOOT
 
 config INFUSE_COMMON_BOOT_INIT_PRIORITY

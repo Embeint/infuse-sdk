@@ -16,7 +16,38 @@
 #include <nsi_host_trampolines.h>
 #endif
 
+#if defined(CONFIG_BOARD_NATIVE_SIM)
+#include "cmdline.h"
+#include "soc.h"
+#endif
+
 #define POSIX_DEFAULT_DEVICE_ID 0x0000000001000000ULL
+
+#if defined(CONFIG_BOARD_NATIVE_SIM) && !defined(CONFIG_INFUSE_SECURITY_TEST_CREDENTIALS)
+
+/* Device ID provided on the command line (0 == not provided) */
+static uint64_t cmdline_infuse_id;
+
+static void infuse_id_native_options(void)
+{
+	static struct args_struct_t infuse_id_options[] = {
+		{
+			.option = "infuse_id",
+			.name = "id",
+			.type = 'U',
+			.dest = (void *)&cmdline_infuse_id,
+			.descript = "Infuse-IoT device ID to use instead of the default ID "
+				    "(e.g. 0x1000003)",
+		},
+		ARG_TABLE_ENDMARKER,
+	};
+
+	native_add_command_line_opts(infuse_id_options);
+}
+
+NATIVE_TASK(infuse_id_native_options, PRE_BOOT_1, 10);
+
+#endif /* CONFIG_BOARD_NATIVE_SIM && !CONFIG_INFUSE_SECURITY_TEST_CREDENTIALS */
 
 #if defined(CONFIG_INFUSE_POSIX_RANDOM_DEVICE_ID)
 
@@ -52,9 +83,16 @@ uint64_t vendor_infuse_device_id(void)
 	return 0xFFFFFFFFFFFFFFFDULL;
 #elif defined(CONFIG_SOC_SERIES_BSIM_NRFXX)
 	return 0xB000000000000000ULL + NRF_FICR->DEVICEADDR[0];
-#elif defined(CONFIG_INFUSE_POSIX_RANDOM_DEVICE_ID)
+#else
+#if defined(CONFIG_BOARD_NATIVE_SIM)
+	if (cmdline_infuse_id != 0) {
+		return cmdline_infuse_id;
+	}
+#endif /* CONFIG_BOARD_NATIVE_SIM */
+#if defined(CONFIG_INFUSE_POSIX_RANDOM_DEVICE_ID)
 	return random_device_id();
 #else
 	return POSIX_DEFAULT_DEVICE_ID;
+#endif /* CONFIG_INFUSE_POSIX_RANDOM_DEVICE_ID */
 #endif /* CONFIG_INFUSE_SECURITY_TEST_CREDENTIALS */
 }
