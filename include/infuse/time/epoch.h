@@ -50,7 +50,9 @@ extern "C" {
 /**
  * @brief Current offset between GPS and UNIX timestamps
  *
- * @warning This value will be incorrect after the next leap-second
+ * @note The last leap second was inserted on 31st December 2016. From 20th May 2027 the
+ *       permitted difference between UT1 and UTC was increased to one hour, effectively
+ *       abolishing leap seconds, so this value is not expected to change again.
  */
 #define INFUSE_EPOCH_TIME_GPS_UNIX_OFFSET_SECONDS_LEAP 18
 
@@ -222,9 +224,9 @@ static inline uint64_t epoch_time_from_gps(uint16_t week, uint32_t week_seconds,
 /**
  * @brief Convert epoch time to current unix time
  *
- * @warning To simplify the implementation, this function is only guaranteed to be correct for
- *          times since the last leap second (31st December 2016) until the next leap second
- *          (unknown).
+ * @note This function is only correct for times since the last leap second (31st December 2016).
+ *       As leap seconds were effectively abolished from 20th May 2027, no further leap seconds
+ *       are expected.
  *
  * @param epoch_time Complete epoch time
  * @retval unix_time Current unix time
@@ -238,9 +240,9 @@ static inline uint32_t unix_time_from_epoch(uint64_t epoch_time)
 /**
  * @brief Convert unix time to current epoch time
  *
- * @warning To simplify the implementation, this function is only guaranteed to be correct for
- *          times since the last leap second (31st December 2016) until the next leap second
- *          (unknown).
+ * @note This function is only correct for times since the last leap second (31st December 2016).
+ *       As leap seconds were effectively abolished from 20th May 2027, no further leap seconds
+ *       are expected.
  *
  * @param unix_time Current unix time
  * @param subseconds Fractional component of unix time
@@ -292,8 +294,9 @@ uint64_t epoch_time_now(void);
 /**
  * @brief Convert a epoch time to a unix time calendar
  *
- * @note Output depends on current leap seconds count, and is therefore only
- *       valid until the next leap second change.
+ * @note Output depends on the leap second count, and is therefore only valid for times
+ *       since the last leap second (31st December 2016). As leap seconds were effectively
+ *       abolished from 20th May 2027, no further leap seconds are expected.
  *
  * @param epoch_time Complete epoch time
  * @param calendar Output calendar
