@@ -11,3 +11,11 @@ tests:
       - native_sim
     integration_platforms:
       - native_sim
+  net.conn_mgr.wifi_kv_store.sae:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    extra_configs:
+      - CONFIG_WIFI_SIM_AP_SAE=y
+      - CONFIG_CONN_MGR_WIFI_KV_STORE_SAE=y
