@@ -16,7 +16,7 @@ manifest:
 
   projects:
     - name: zephyr
-      revision: ac65a3886e9c5d8c9eaa57bba0e87b8b9fb67342
+      revision: 8e30e24497a7d676cc830ef82efe47ca875695f0
       # Limit imported repositories to reduce clone time
       import:
         name-allowlist:
