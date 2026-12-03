@@ -11,9 +11,14 @@ prints to stdout are rendered as coloured LEDs in that instance's cell. Instance
 LEDs (on one or more controllers) display them all, in the order they are first reported. All
 other output of each instance is written to a per-instance log file.
 
+Instances are either numbered row by row from ``--base-id``, or positioned according to a
+``--layout`` file (see ``led_layout.py``). A layout file allows the same device IDs and positions
+to be used by control scripts for both the emulated grid and a grid of real devices.
+
 Example:
 
-    infuse-sdk/scripts/led_grid.py --exe build/zephyr/zephyr.exe --rows 4 --cols 4
+    infuse-sdk/scripts/led_grid/led_grid.py --exe build/zephyr/zephyr.exe --rows 4 --cols 4
+    infuse-sdk/scripts/led_grid/led_grid.py --exe build/zephyr/zephyr.exe --layout grid.json
 """
 
 import argparse
@@ -27,15 +32,19 @@ import sys
 import threading
 import time
 
+from led_layout import Layout
+
 LED_LINE = re.compile(r"@LED (\S+) (\d+) (\d+) (\d+) (\d+)")
 
 
 class Instance:
     """A single native_sim process"""
 
-    def __init__(self, idx: int, infuse_id: int, cmd: list[str], log_path: pathlib.Path):
+    def __init__(self, idx: int, infuse_id: int, x: int, y: int, cmd: list[str], log_path: pathlib.Path):
         self.idx = idx
         self.infuse_id = infuse_id
+        self.x = x
+        self.y = y
         # LED colours keyed by (node, index), in the order they were first reported
         self.leds: dict[tuple[str, int], tuple[int, int, int]] = {}
         self.last_update: float | None = None
@@ -84,9 +93,9 @@ class Instance:
 class Grid:
     """Collection of instances arranged in rows and columns"""
 
-    def __init__(self, args: argparse.Namespace):
-        self.rows = args.rows
-        self.cols = args.cols
+    def __init__(self, layout: Layout, args: argparse.Namespace):
+        self.rows = layout.rows
+        self.cols = layout.cols
         self.events: queue.Queue = queue.Queue()
         self.instances: list[Instance] = []
         self._stagger = args.stagger
@@ -94,11 +103,11 @@ class Grid:
         self._next_start = time.monotonic()
 
         args.log_dir.mkdir(parents=True, exist_ok=True)
-        for idx in range(self.rows * self.cols):
-            infuse_id = args.base_id + idx
-            cmd = [str(args.exe), f"-infuse_id={infuse_id:#x}", *args.extra]
-            log_path = args.log_dir / f"{infuse_id:016x}.log"
-            self.instances.append(Instance(idx, infuse_id, cmd, log_path))
+        for idx, device in enumerate(layout.devices):
+            cmd = [str(args.exe), f"-infuse_id={device.id:#x}", *args.extra]
+            log_path = args.log_dir / f"{device.id:016x}.log"
+            self.instances.append(Instance(idx, device.id, device.x, device.y, cmd, log_path))
+        self.by_position = {(inst.x, inst.y): inst for inst in self.instances}
 
     def start_pending(self) -> bool:
         """Start instances that are due, returns True if any were started.
@@ -191,11 +200,10 @@ def run_tk(grid: Grid, cell: int) -> None:
     leds: list[list[int]] = [[] for _ in grid.instances]
     labels = []
     for inst in grid.instances:
-        r, c = divmod(inst.idx, grid.cols)
         labels.append(
             canvas.create_text(
-                c * cell + cell // 2,
-                r * (cell + label_h) + cell + label_h // 2,
+                inst.x * cell + cell // 2,
+                inst.y * (cell + label_h) + cell + label_h // 2,
                 fill="#c0c0c0",
                 font=("TkFixedFont", 9),
             )
@@ -203,14 +211,13 @@ def run_tk(grid: Grid, cell: int) -> None:
 
     def layout(inst: Instance, count: int) -> list[int]:
         """Create ``count`` LEDs, arranged in a square sub-grid within the cell"""
-        r, c = divmod(inst.idx, grid.cols)
         per_row = math.ceil(math.sqrt(count))
         size = (cell - pad) // per_row
         items = []
         for i in range(count):
             sr, sc = divmod(i, per_row)
-            x0 = c * cell + pad + sc * size
-            y0 = r * (cell + label_h) + pad + sr * size
+            x0 = inst.x * cell + pad + sc * size
+            y0 = inst.y * (cell + label_h) + pad + sr * size
             items.append(canvas.create_oval(x0, y0, x0 + size - pad, y0 + size - pad, width=2))
         return items
 
@@ -278,7 +285,12 @@ def run_text(grid: Grid) -> None:
                     blocks = []
                     ids = []
                     for c in range(grid.cols):
-                        inst = grid.instances[r * grid.cols + c]
+                        inst = grid.by_position.get((c, r))
+                        if inst is None:
+                            # Empty cell
+                            blocks.append("          ")
+                            ids.append("          ")
+                            continue
                         if inst.exit_code is not None:
                             blocks.append(" XXXXXXXX ")
                         elif inst.proc is None:
@@ -314,13 +326,18 @@ def main() -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
     )
     parser.add_argument("--exe", type=pathlib.Path, required=True, help="native_sim zephyr.exe")
-    parser.add_argument("--rows", type=int, default=4, help="Grid rows")
-    parser.add_argument("--cols", type=int, default=4, help="Grid columns")
+    parser.add_argument("--rows", type=int, help="Grid rows (default 4)")
+    parser.add_argument("--cols", type=int, help="Grid columns (default 4)")
     parser.add_argument(
         "--base-id",
         type=lambda x: int(x, 0),
-        default=0x01000000,
-        help="Device ID of the top left instance, IDs increment row by row",
+        help="Device ID of the top left instance, IDs increment row by row (default 0x01000000)",
+    )
+    parser.add_argument(
+        "--layout",
+        type=pathlib.Path,
+        help="Layout file with the ID and position of each instance (see led_layout.py), "
+        "instead of --rows, --cols and --base-id",
     )
     parser.add_argument(
         "--log-dir",
@@ -339,11 +356,25 @@ def main() -> None:
     # Absolute path, as a bare file name would otherwise be searched for in PATH
     args.exe = args.exe.resolve()
 
+    if args.layout is not None:
+        if args.rows is not None or args.cols is not None or args.base_id is not None:
+            parser.error("--layout cannot be combined with --rows, --cols or --base-id")
+        try:
+            layout = Layout.load(args.layout)
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            parser.error(f"Invalid layout {args.layout}: {e!r}")
+    else:
+        layout = Layout.sequential(
+            args.cols if args.cols is not None else 4,
+            args.rows if args.rows is not None else 4,
+            args.base_id if args.base_id is not None else 0x01000000,
+        )
+
     # Treat termination like Ctrl+C, so that all instances are stopped
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
 
-    grid = Grid(args)
+    grid = Grid(layout, args)
     print(f"Starting {len(grid.instances)} instances, logs in {args.log_dir}/", flush=True)
     try:
         if args.text:

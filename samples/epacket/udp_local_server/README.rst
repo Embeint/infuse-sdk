@@ -83,19 +83,23 @@ while flashing is disabled.
 LED grid
 ********
 
-``infuse-sdk/scripts/led_grid.py`` runs multiple instances of the sample at once, each with a fixed
-device ID, and displays their LEDs in a grid. This allows a demo built around a grid of
-devices to be exercised without hardware:
+``infuse-sdk/scripts/led_grid/led_grid.py`` runs multiple instances of the sample at once, each
+with a fixed device ID, and displays their LEDs in a grid. This allows a demo built around a grid
+of devices to be exercised without hardware:
 
 .. code-block:: bash
 
    infuse gateway_udp --key infuse-sdk/samples/epacket/udp_local_server/cloud_private_key.pem
-   python3 infuse-sdk/scripts/led_grid.py \
+   python3 infuse-sdk/scripts/led_grid/led_grid.py \
       --exe build/zephyr/zephyr.exe --rows 4 --cols 4
 
 Instance ``n`` (counting row by row from the top left) uses device ID ``--base-id + n``
 (``0x01000000`` by default). The console output of each instance is written to
 ``--log-dir``. Closing the window terminates all instances.
+
+Alternatively, ``--layout`` takes a layout file mapping device IDs to grid positions (see
+``infuse-sdk/scripts/led_grid/led_layout.py``). The same file can describe a grid of real devices,
+allowing control scripts to address devices by position in both cases.
 
 Local server
 ************

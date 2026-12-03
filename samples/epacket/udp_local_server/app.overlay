@@ -10,7 +10,9 @@
 		rgb-led = &rgb_led;
 	};
 
-	/* Emulated RGB LED, state is printed to stdout for `infuse-sdk/scripts/led_grid.py` */
+	/* Emulated RGB LED, state is printed to stdout for
+	 * `infuse-sdk/scripts/led_grid/led_grid.py`
+	 */
 	rgb_led: rgb-led {
 		compatible = "embeint,led-native-sim";
 
