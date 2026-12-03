@@ -64,6 +64,8 @@ config EPACKET_INTERFACE_UDP
 	depends on NET_UDP
 	depends on EVENTS
 	default y
+	# Native stack only supports SO_SNDTIMEO with this enabled
+	imply NET_CONTEXT_SNDTIMEO if NET_NATIVE
 
 if EPACKET_INTERFACE_UDP
 
