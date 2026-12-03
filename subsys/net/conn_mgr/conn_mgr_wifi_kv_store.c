@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include <zephyr/logging/log.h>
+#include <zephyr/net/net_ip.h>
 #include <zephyr/net/wifi_mgmt.h>
 #include <zephyr/net/conn_mgr_connectivity.h>
 #include <zephyr/net/conn_mgr/connectivity_wifi_mgmt.h>
@@ -21,6 +22,9 @@
 #define WPA_READY_CALLER_WAIT K_SECONDS(1)
 
 static struct net_mgmt_event_callback wifi_mgmt_cb;
+#ifdef CONFIG_NET_DHCPV4
+static struct net_mgmt_event_callback ipv4_mgmt_cb;
+#endif /* CONFIG_NET_DHCPV4 */
 static struct k_work_delayable conn_config_changed;
 static struct k_work_delayable conn_create;
 static struct k_work_delayable conn_timeout;
@@ -401,6 +405,24 @@ static void kv_value_changed(uint16_t key, const void *data, size_t data_len, vo
 	}
 }
 
+#ifdef CONFIG_NET_DHCPV4
+static void ipv4_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+				    struct net_if *iface)
+{
+	const struct net_if_dhcpv4 *dhcpv4 = cb->info;
+	char addr[NET_IPV4_ADDR_LEN];
+	char server[NET_IPV4_ADDR_LEN];
+
+	if ((iface != wifi_if) || (mgmt_event != NET_EVENT_IPV4_DHCP_BOUND)) {
+		return;
+	}
+
+	(void)net_addr_ntop(NET_AF_INET, &dhcpv4->requested_ip, addr, sizeof(addr));
+	(void)net_addr_ntop(NET_AF_INET, &dhcpv4->server_id, server, sizeof(server));
+	LOG_INF("IP address %s from %s (lease %u s)", addr, server, dhcpv4->lease_time);
+}
+#endif /* CONFIG_NET_DHCPV4 */
+
 static void wifi_mgmt_init(struct conn_mgr_conn_binding *const binding)
 {
 	static struct kv_store_cb kv_cb = {
@@ -416,6 +438,12 @@ static void wifi_mgmt_init(struct conn_mgr_conn_binding *const binding)
 
 	net_mgmt_init_event_callback(&wifi_mgmt_cb, wifi_mgmt_event_handler, WIFI_MGMT_EVENTS);
 	net_mgmt_add_event_callback(&wifi_mgmt_cb);
+#ifdef CONFIG_NET_DHCPV4
+	/* Log the IP address assigned by the network */
+	net_mgmt_init_event_callback(&ipv4_mgmt_cb, ipv4_mgmt_event_handler,
+				     NET_EVENT_IPV4_DHCP_BOUND);
+	net_mgmt_add_event_callback(&ipv4_mgmt_cb);
+#endif /* CONFIG_NET_DHCPV4 */
 
 	k_work_init_delayable(&conn_create, conn_create_worker);
 	k_work_init_delayable(&conn_timeout, conn_timeout_worker);
