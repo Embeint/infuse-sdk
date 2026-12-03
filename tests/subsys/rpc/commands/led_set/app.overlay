@@ -1,0 +1,26 @@
+#include <zephyr/dt-bindings/led/led.h>
+
+/ {
+	aliases {
+		rgb-led = &rgb_led;
+	};
+
+	rgb_led: rgb-led {
+		compatible = "embeint,led-native-sim";
+
+		led_0 {
+			index = <0>;
+			color-mapping = <LED_COLOR_ID_RED>, <LED_COLOR_ID_GREEN>,
+					<LED_COLOR_ID_BLUE>;
+		};
+
+		led_1 {
+			index = <1>;
+			color-mapping = <LED_COLOR_ID_WHITE>;
+		};
+	};
+
+	epacket_dummy: epacket_dummy {
+		compatible = "embeint,epacket-dummy";
+	};
+};

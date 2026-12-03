@@ -23,6 +23,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include <infuse/drivers/led/led_native_sim.h>
+
 #define LED_NATIVE_SIM_MAX_COLORS 4
 
 struct led_native_sim_led_state {
@@ -98,6 +100,27 @@ static int led_native_sim_find(const struct device *dev, uint32_t led)
 		}
 	}
 	return -EINVAL;
+}
+
+int led_native_sim_state_get(const struct device *dev, uint32_t led, uint8_t *brightness,
+			     uint8_t *color, uint8_t num_colors)
+{
+	const struct led_native_sim_config *config = dev->config;
+	int idx = led_native_sim_find(dev, led);
+
+	if (idx < 0) {
+		return idx;
+	}
+	if ((color != NULL) && (num_colors != config->leds[idx].num_colors)) {
+		return -EINVAL;
+	}
+	if (brightness != NULL) {
+		*brightness = config->state[idx].brightness;
+	}
+	if (color != NULL) {
+		memcpy(color, config->state[idx].color, num_colors);
+	}
+	return 0;
 }
 
 static int led_native_sim_get_info(const struct device *dev, uint32_t led,
