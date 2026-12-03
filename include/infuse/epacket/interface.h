@@ -176,6 +176,18 @@ struct epacket_interface_api {
 	 * @returns Maximum packet size
 	 */
 	uint16_t (*max_packet_size)(const struct device *dev);
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+	/**
+	 * @brief Complete a deferred packet transmission
+	 *
+	 * Run from the ePacket processing thread for packets passed to
+	 * `epacket_tx_complete_defer`. Required if the interface defers completions.
+	 *
+	 * @param dev Interface device
+	 * @param buf Transmitted packet, ownership is transferred
+	 */
+	void (*tx_complete)(const struct device *dev, struct net_buf *buf);
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
 };
 
 /**

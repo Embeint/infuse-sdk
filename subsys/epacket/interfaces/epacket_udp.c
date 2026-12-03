@@ -516,6 +516,20 @@ socket_error:
 K_THREAD_DEFINE(epacket_udp_thread, 2048, epacket_udp_loop, NULL, NULL, NULL, 0, K_ESSENTIAL, 0);
 
 #ifdef CONFIG_EPACKET_INTERFACE_UDP_DETECT_UNACKNOWLEDGED
+static void epacket_udp_tx_complete(const struct device *dev, struct net_buf *buf)
+{
+	__maybe_unused struct epacket_tx_metadata *tx_meta = net_buf_user_data(buf);
+
+	/* Only used for ACK timeouts */
+	LOG_DBG("ACK timeout for %d", tx_meta->sequence);
+#ifdef CONFIG_EPACKET_INTERFACE_UDP_DECRYPT_TX_FAILURES
+	/* Decrypt the failing packet so the handler can decode the payload */
+	(void)epacket_udp_tx_decrypt(buf);
+#endif /* CONFIG_EPACKET_INTERFACE_UDP_DECRYPT_TX_FAILURES */
+	epacket_notify_tx_result(dev, buf, -ENODATA);
+	net_buf_unref(buf);
+}
+
 static void tx_ack_timeout(struct k_work *work)
 {
 	struct k_work_delayable *dwork = k_work_delayable_from_work(work);
@@ -539,13 +553,14 @@ static void tx_ack_timeout(struct k_work *work)
 		return;
 	}
 
-	LOG_DBG("ACK timeout for %d", tx_meta->sequence);
-#ifdef CONFIG_EPACKET_INTERFACE_UDP_DECRYPT_TX_FAILURES
-	/* Decrypt the failing packet so the handler can decode the payload */
-	(void)epacket_udp_tx_decrypt(found);
-#endif /* CONFIG_EPACKET_INTERFACE_UDP_DECRYPT_TX_FAILURES */
-	epacket_notify_tx_result(DEVICE_DT_GET(DT_DRV_INST(0)), found, -ENODATA);
-	net_buf_unref(found);
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+	/* Decrypting the payload can require a key derivation, which the system workqueue
+	 * is not sized for. Complete the failure in the ePacket processing thread instead.
+	 */
+	epacket_tx_complete_defer(found);
+#else
+	epacket_udp_tx_complete(DEVICE_DT_GET(DT_DRV_INST(0)), found);
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
 }
 
 static void tx_pending_ack_handle(const struct device *dev, struct net_buf *buf)
@@ -761,6 +776,9 @@ static const struct epacket_interface_api udp_api = {
 	.send = epacket_udp_send,
 	.decrypt_result = epacket_udp_decrypt_res,
 	.max_packet_size = epacket_udp_max_packet,
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+	.tx_complete = epacket_udp_tx_complete,
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
 };
 
 BUILD_ASSERT(sizeof(struct epacket_udp_frame) == DT_INST_PROP(0, header_size));

@@ -103,6 +103,9 @@ config EPACKET_INTERFACE_UDP_SEND_TIMEOUT_MS
 
 config EPACKET_INTERFACE_UDP_DECRYPT_TX_FAILURES
 	bool "Decrypt encrypted payloads when a TX failure of an encrypted packet occurs"
+	# ACK timeouts are detected in the system workqueue, decryption is deferred to
+	# the ePacket processing thread
+	select EPACKET_DEFERRED_TX_COMPLETE if EPACKET_INTERFACE_UDP_DETECT_UNACKNOWLEDGED
 
 config EPACKET_INTERFACE_UDP_DETECT_UNACKNOWLEDGED
 	bool "Detect packets which request an ACK but don't receive one"
