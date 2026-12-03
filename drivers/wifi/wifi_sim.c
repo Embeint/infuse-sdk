@@ -219,6 +219,28 @@ static void sim_wifi_connect_failure_work(struct k_work *work)
 	wifi_mgmt_raise_connect_result_event(data->iface, -ETIMEDOUT);
 }
 
+static bool sim_wifi_security_valid(const struct wifi_connect_req_params *params)
+{
+	if (IS_ENABLED(CONFIG_WIFI_SIM_AP_SAE)) {
+		return (params->security == WIFI_SECURITY_TYPE_SAE) &&
+		       (params->mfp == WIFI_MFP_REQUIRED);
+	}
+	return params->security == WIFI_SECURITY_TYPE_PSK;
+}
+
+static bool sim_wifi_password_valid(const struct wifi_connect_req_params *params)
+{
+	const uint8_t *password = params->psk;
+	uint8_t password_length = params->psk_length;
+
+	if (IS_ENABLED(CONFIG_WIFI_SIM_AP_SAE)) {
+		password = params->sae_password;
+		password_length = params->sae_password_length;
+	}
+	return (password != NULL) && (password_length == strlen(CONFIG_WIFI_SIM_AP_PSK)) &&
+	       (strncmp(password, CONFIG_WIFI_SIM_AP_PSK, password_length) == 0);
+}
+
 static int sim_wifi_connect(const struct device *dev, struct wifi_connect_req_params *params)
 {
 	struct wifi_sim_iface_data *data = dev->data;
@@ -230,15 +252,14 @@ static int sim_wifi_connect(const struct device *dev, struct wifi_connect_req_pa
 	if (!data->ap_in_range) {
 		LOG_INF("Connection will fail (%s)", "out of range");
 		k_work_schedule(&data->connect_failure, K_MSEC(500));
-	} else if (params->security != WIFI_SECURITY_TYPE_PSK) {
+	} else if (!sim_wifi_security_valid(params)) {
 		LOG_INF("Connection will fail (%s)", "bad security");
 		k_work_schedule(&data->connect_failure, K_MSEC(500));
 	} else if ((params->ssid_length != strlen(CONFIG_WIFI_SIM_AP_SSID)) ||
 		   (strncmp(params->ssid, CONFIG_WIFI_SIM_AP_SSID, params->ssid_length) != 0)) {
 		LOG_INF("Connection will fail (%s)", "bad SSID");
 		k_work_schedule(&data->connect_failure, K_MSEC(500));
-	} else if ((params->psk_length != strlen(CONFIG_WIFI_SIM_AP_PSK)) ||
-		   (strncmp(params->psk, CONFIG_WIFI_SIM_AP_PSK, params->psk_length) != 0)) {
+	} else if (!sim_wifi_password_valid(params)) {
 		LOG_INF("Connection will fail (%s)", "bad PSK");
 		k_work_schedule(&data->connect_failure, K_MSEC(500));
 	} else {
