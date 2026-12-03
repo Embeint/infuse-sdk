@@ -1,0 +1,19 @@
+common:
+  tags:
+    - rpc
+    - epacket
+    - kv_store
+    - led
+    - security
+    - states
+    - tdf
+    - time
+    - watchdog
+  platform_allow:
+    - native_sim
+  integration_platforms:
+    - native_sim
+  required_snippets:
+    - infuse
+tests:
+  rpc.commands.led_set: {}
