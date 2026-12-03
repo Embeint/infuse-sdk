@@ -135,7 +135,15 @@ static void conn_create_worker(struct k_work *work)
 	params.ssid = wifi_ssid.ssid.value;
 	params.ssid_length = wifi_ssid.ssid.value_num - 1;
 	if (kv_store_read(KV_KEY_WIFI_PSK, &wifi_psk, sizeof(wifi_psk)) <= 0) {
+		/* Open network, management frame protection disabled */
 		params.security = WIFI_SECURITY_TYPE_NONE;
+		params.mfp = WIFI_MFP_DISABLE;
+	} else if (IS_ENABLED(CONFIG_CONN_MGR_WIFI_KV_STORE_SAE)) {
+		/* WPA3-SAE uses the passphrase directly, and mandates protected frames */
+		params.security = WIFI_SECURITY_TYPE_SAE;
+		params.sae_password = wifi_psk.psk.value;
+		params.sae_password_length = wifi_psk.psk.value_num - 1;
+		params.mfp = WIFI_MFP_REQUIRED;
 	} else {
 		params.security = WIFI_SECURITY_TYPE_PSK;
 		params.psk = wifi_psk.psk.value;
