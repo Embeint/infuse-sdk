@@ -33,6 +33,8 @@
 
 #define IF_UDP DEVICE_DT_GET_ONE(embeint_epacket_udp)
 
+extern k_tid_t epacket_processor_thread;
+
 K_FIFO_DEFINE(udp_rx_fifo);
 K_SEM_DEFINE(tx_done_sem, 0, 1);
 static int tx_done_result;
@@ -92,6 +94,10 @@ void udp_tx_result(const struct net_buf *buf, int reason, void *user_ctx)
 static void epacket_tx_done(const struct device *dev, struct net_buf *pkt, int result,
 			    void *user_data)
 {
+	if (IS_ENABLED(CONFIG_EPACKET_DEFERRED_TX_COMPLETE) && (result == -ENODATA)) {
+		/* ACK timeouts are completed in the ePacket processing thread */
+		zassert_equal(epacket_processor_thread, k_current_get());
+	}
 	tx_done_result = result;
 	k_sem_give(&tx_done_sem);
 }
@@ -206,8 +212,10 @@ ZTEST(epacket_udp_ack, test_udp_ack_timeout)
 	zassert_equal(0, k_sem_take(&tx_done_sem, K_MSEC(100)));
 	zassert_equal(-ENODATA, tx_done_result);
 
-	/* Ensure we recovered all 6 TDF buffers */
-	zassert_equal(6, tdf_buffers_recovered);
+	/* Ensure we recovered all 6 TDF buffers. Interface callbacks run after the per-buffer
+	 * callback in the preemptible ePacket processing thread, so may not have run yet.
+	 */
+	zassert_true(WAIT_FOR(tdf_buffers_recovered == 6, 100 * USEC_PER_MSEC, k_msleep(1)));
 }
 
 static struct epacket_interface_cb udp_if_cb = {

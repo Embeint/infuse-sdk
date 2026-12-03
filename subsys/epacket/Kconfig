@@ -24,6 +24,12 @@ config EPACKET_KEYS_EXTENSION_NETWORKS
 config EPACKET_PROCESS_THREAD_SPLIT
 	bool "Dedicated threads for TX and RX packet processing"
 
+config EPACKET_DEFERRED_TX_COMPLETE
+	bool
+	help
+	  Selected by interfaces that defer the completion of transmitted packets to the
+	  ePacket processing thread through `epacket_tx_complete_defer`.
+
 config EPACKET_PROCESS_THREAD_STACK_SIZE
 	int "Size of the stack for the thread that processes ePacket frames"
 	default 4096 if COVERAGE

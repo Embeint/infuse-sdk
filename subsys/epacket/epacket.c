@@ -59,6 +59,9 @@ k_tid_t epacket_rx_processor_thread;
 
 static K_FIFO_DEFINE(epacket_rx_queue);
 static K_FIFO_DEFINE(epacket_tx_queue);
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+static K_FIFO_DEFINE(epacket_tx_complete_queue);
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
 static k_timeout_t loop_period = K_FOREVER;
 static int wdog_channel = -ENODEV;
 static atomic_t rate_limit_delay;
@@ -265,6 +268,14 @@ int epacket_receive(const struct device *dev, k_timeout_t timeout)
 	return infuse_work_schedule(&data->receive_timeout, timeout);
 }
 
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+void epacket_tx_complete_defer(struct net_buf *buf)
+{
+	/* Push packet at processing queue */
+	k_fifo_put(&epacket_tx_complete_queue, buf);
+}
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
+
 void epacket_raw_receive_handler(struct net_buf *buf)
 {
 	/* Push packet at processing queue */
@@ -450,6 +461,19 @@ static void epacket_handle_tx(struct net_buf *buf)
 	api->send(dev, buf);
 }
 
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+static void epacket_handle_tx_complete(struct net_buf *buf)
+{
+	struct epacket_tx_metadata *meta = net_buf_user_data(buf);
+	const struct device *dev = meta->interface;
+	const struct epacket_interface_api *api = dev->api;
+
+	/* Interfaces only defer completion if they implement the handler */
+	__ASSERT_NO_MSG(api->tx_complete != NULL);
+	api->tx_complete(dev, buf);
+}
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
+
 #ifdef CONFIG_EPACKET_INTERFACE_BT_ADV
 void epacket_bt_adv_send_next_trigger(void)
 {
@@ -457,18 +481,39 @@ void epacket_bt_adv_send_next_trigger(void)
 }
 #endif
 
-static void epacket_processor(void *a, void *b, void *c)
-{
-	struct k_poll_event events[] = {
-		K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_FIFO_DATA_AVAILABLE,
-						K_POLL_MODE_NOTIFY_ONLY, &epacket_tx_queue, 0),
+enum epacket_processor_event {
+	EVENT_TX,
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+	EVENT_TX_COMPLETE,
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
 #ifdef CONFIG_EPACKET_INTERFACE_BT_ADV
-		K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_SIGNAL, K_POLL_MODE_NOTIFY_ONLY,
-						&bt_adv_signal_send_next, 0),
+	EVENT_BT_ADV_SEND_NEXT,
 #endif /* CONFIG_EPACKET_INTERFACE_BT_ADV */
 #ifndef CONFIG_EPACKET_PROCESS_THREAD_SPLIT
-		K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_FIFO_DATA_AVAILABLE,
-						K_POLL_MODE_NOTIFY_ONLY, &epacket_rx_queue, 0),
+	EVENT_RX,
+#endif /* CONFIG_EPACKET_PROCESS_THREAD_SPLIT */
+	EVENT_NUM,
+};
+
+static void epacket_processor(void *a, void *b, void *c)
+{
+	struct k_poll_event events[EVENT_NUM] = {
+		[EVENT_TX] = K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_FIFO_DATA_AVAILABLE,
+							     K_POLL_MODE_NOTIFY_ONLY,
+							     &epacket_tx_queue, 0),
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+		[EVENT_TX_COMPLETE] = K_POLL_EVENT_STATIC_INITIALIZER(
+			K_POLL_TYPE_FIFO_DATA_AVAILABLE, K_POLL_MODE_NOTIFY_ONLY,
+			&epacket_tx_complete_queue, 0),
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
+#ifdef CONFIG_EPACKET_INTERFACE_BT_ADV
+		[EVENT_BT_ADV_SEND_NEXT] = K_POLL_EVENT_STATIC_INITIALIZER(
+			K_POLL_TYPE_SIGNAL, K_POLL_MODE_NOTIFY_ONLY, &bt_adv_signal_send_next, 0),
+#endif /* CONFIG_EPACKET_INTERFACE_BT_ADV */
+#ifndef CONFIG_EPACKET_PROCESS_THREAD_SPLIT
+		[EVENT_RX] = K_POLL_EVENT_STATIC_INITIALIZER(K_POLL_TYPE_FIFO_DATA_AVAILABLE,
+							     K_POLL_MODE_NOTIFY_ONLY,
+							     &epacket_rx_queue, 0),
 #endif /* CONFIG_EPACKET_PROCESS_THREAD_SPLIT */
 	};
 	struct net_buf *buf;
@@ -492,27 +537,34 @@ static void epacket_processor(void *a, void *b, void *c)
 			continue;
 		}
 
-		if (events[0].state == K_POLL_STATE_FIFO_DATA_AVAILABLE) {
-			buf = k_fifo_get(events[0].fifo, K_NO_WAIT);
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+		/* Run before EVENT_TX to free pending buffers ASAP */
+		if (events[EVENT_TX_COMPLETE].state == K_POLL_STATE_FIFO_DATA_AVAILABLE) {
+			buf = k_fifo_get(events[EVENT_TX_COMPLETE].fifo, K_NO_WAIT);
+			epacket_handle_tx_complete(buf);
+			events[EVENT_TX_COMPLETE].state = K_POLL_STATE_NOT_READY;
+		}
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
+
+		if (events[EVENT_TX].state == K_POLL_STATE_FIFO_DATA_AVAILABLE) {
+			buf = k_fifo_get(events[EVENT_TX].fifo, K_NO_WAIT);
 			epacket_handle_tx(buf);
-			events[0].state = K_POLL_STATE_NOT_READY;
+			events[EVENT_TX].state = K_POLL_STATE_NOT_READY;
 		}
 
 #ifdef CONFIG_EPACKET_INTERFACE_BT_ADV
-		if (events[1].state == K_POLL_STATE_SIGNALED) {
+		if (events[EVENT_BT_ADV_SEND_NEXT].state == K_POLL_STATE_SIGNALED) {
 			k_poll_signal_reset(&bt_adv_signal_send_next);
 			epacket_bt_adv_send_next();
-			events[1].state = K_POLL_STATE_NOT_READY;
+			events[EVENT_BT_ADV_SEND_NEXT].state = K_POLL_STATE_NOT_READY;
 		}
 #endif /* CONFIG_EPACKET_INTERFACE_BT_ADV */
 
 #ifndef CONFIG_EPACKET_PROCESS_THREAD_SPLIT
-		int idx = IS_ENABLED(CONFIG_EPACKET_INTERFACE_BT_ADV) ? 2 : 1;
-
-		if (events[idx].state == K_POLL_STATE_FIFO_DATA_AVAILABLE) {
-			buf = k_fifo_get(events[idx].fifo, K_NO_WAIT);
+		if (events[EVENT_RX].state == K_POLL_STATE_FIFO_DATA_AVAILABLE) {
+			buf = k_fifo_get(events[EVENT_RX].fifo, K_NO_WAIT);
 			epacket_handle_rx(buf);
-			events[idx].state = K_POLL_STATE_NOT_READY;
+			events[EVENT_RX].state = K_POLL_STATE_NOT_READY;
 		}
 #endif /* CONFIG_EPACKET_PROCESS_THREAD_SPLIT */
 

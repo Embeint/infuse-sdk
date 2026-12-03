@@ -39,6 +39,20 @@ void epacket_interface_common_init(const struct device *dev);
  */
 void epacket_notify_tx_result(const struct device *dev, struct net_buf *buf, int result);
 
+#ifdef CONFIG_EPACKET_DEFERRED_TX_COMPLETE
+/**
+ * @brief Complete a packet transmission in the ePacket processing thread
+ *
+ * Used by interfaces to move completion work (e.g. decrypting the payload of a failed packet)
+ * out of contexts that are not sized for cryptographic operations. The interface
+ * @ref epacket_interface_api::tx_complete handler is run with the buffer from the ePacket
+ * processing thread.
+ *
+ * @param buf Transmitted packet, ownership is transferred
+ */
+void epacket_tx_complete_defer(struct net_buf *buf);
+#endif /* CONFIG_EPACKET_DEFERRED_TX_COMPLETE */
+
 /**
  * @brief Claim scratch space for encryption
  *
