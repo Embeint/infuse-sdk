@@ -14,6 +14,13 @@ config WIFI_SIM_AP_PSK
 	string "Network pre-shared-key that results in a connection to the network"
 	default "nsos_sim_password"
 
+config WIFI_SIM_AP_SAE
+	bool "Network requires WPA3-SAE"
+	help
+	  Connections to the network require WPA3-SAE security with WIFI_SIM_AP_PSK as the
+	  SAE password and management frame protection required, as for WiFi HaLow networks.
+	  Otherwise connections require WPA2-PSK security.
+
 config WIFI_SIM_IF_AUTO_START
 	bool "Automatically start the interface"
 
