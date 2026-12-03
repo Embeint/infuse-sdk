@@ -75,6 +75,11 @@ configdefault SNTP
 	default y
 configdefault SNTP_AUTO
 	default y
+# SNTP queries (including DNS resolution) run from the system workqueue. Without
+# TX traffic classes, the send runs through the network stack and driver in the
+# workqueue context (~1.8kB static estimate on Cortex-M33).
+configdefault SYSTEM_WORKQUEUE_STACK_SIZE
+	default 2048 if SNTP_AUTO
 
 # IP assignment
 configdefault NET_DHCPV4
