@@ -544,6 +544,18 @@ config INFUSE_RPC_COMMAND_AUDIO_ALERT_REQUIRED_AUTH
 	depends on INFUSE_RPC_COMMAND_AUDIO_ALERT
 	default 2
 
+config INFUSE_RPC_COMMAND_LED_SET
+	bool "Enable RPC led_set"
+	depends on LED && INFUSE_EPOCH_TIME && TIMEOUT_64BIT && $(dt_alias_enabled,rgb-led)
+	default y if INFUSE_SDK
+	help
+	  Set the state of the LED on the device
+
+config INFUSE_RPC_COMMAND_LED_SET_REQUIRED_AUTH
+	int "Required authorisation level to run led_set"
+	depends on INFUSE_RPC_COMMAND_LED_SET
+	default 2
+
 config INFUSE_RPC_COMMAND_SECURITY_STATE
 	bool "Enable RPC security_state"
 	default y if INFUSE_SECURITY

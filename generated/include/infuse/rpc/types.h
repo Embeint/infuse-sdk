@@ -608,6 +608,8 @@ enum rpc_builtin_id {
 	RPC_ID_UBX_ASSIST_NOW_ZTP_CREDS = 70,
 	/** Play an audio alert on the device */
 	RPC_ID_AUDIO_ALERT = 80,
+	/** Set the state of the LED on the device */
+	RPC_ID_LED_SET = 81,
 	/** Query current security state and validate identity */
 	RPC_ID_SECURITY_STATE = 30000,
 	/** Update key material */
@@ -1649,6 +1651,42 @@ struct rpc_audio_alert_request {
 struct rpc_audio_alert_response {
 	/** Common RPC response header */
 	struct infuse_rpc_rsp_header header;
+} __packed;
+
+/** Set the state of the LED on the device */
+struct rpc_led_set_request {
+	/** Common RPC request header */
+	struct infuse_rpc_req_header header;
+	/**
+	 * Epoch time to start displaying the state, blinking is phase aligned to this time (0 =
+	 * start immediately)
+	 */
+	uint64_t start_epoch;
+	/** Duration to display the state for before turning the LED off (0 = indefinitely) */
+	uint32_t duration_ms;
+	/** Blink on time, must be non-zero if off_ms is non-zero (milliseconds) */
+	uint16_t on_ms;
+	/** Blink off time (0 = solid) (milliseconds) */
+	uint16_t off_ms;
+	/** LED index on the rgb-led controller */
+	uint8_t led;
+	/** Brightness applied to the colour channels (0 to 100 %) */
+	uint8_t brightness;
+	/**
+	 * Colour channel intensities (0 to 255) in the LED colour mapping order (empty = turn the
+	 * LED off)
+	 */
+	uint8_t colors[];
+} __packed;
+
+/** Response to @ref rpc_led_set_request */
+struct rpc_led_set_response {
+	/** Common RPC response header */
+	struct infuse_rpc_rsp_header header;
+	/** Number of colour channels of the LED (0 = unknown) */
+	uint8_t num_colors;
+	/** LED_COLOR_ID of each colour channel */
+	uint8_t color_mapping[];
 } __packed;
 
 /** Query current security state and validate identity */

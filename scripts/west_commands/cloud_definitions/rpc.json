@@ -1033,6 +1033,26 @@
             ],
             "response_params": []
         },
+        "81": {
+            "name": "led_set",
+            "description": "Set the state of the LED on the device",
+            "default": "y if INFUSE_SDK",
+            "depends_on": "LED && INFUSE_EPOCH_TIME && TIMEOUT_64BIT && $(dt_alias_enabled,rgb-led)",
+            "default_auth": "EPACKET_AUTH_DEVICE",
+            "request_params": [
+                {"name": "start_epoch", "type": "uint64_t", "description": "Epoch time to start displaying the state, blinking is phase aligned to this time (0 = start immediately)"},
+                {"name": "duration_ms", "type": "uint32_t", "description": "Duration to display the state for before turning the LED off (0 = indefinitely)"},
+                {"name": "on_ms", "type": "uint16_t", "description": "Blink on time, must be non-zero if off_ms is non-zero (milliseconds)"},
+                {"name": "off_ms", "type": "uint16_t", "description": "Blink off time (0 = solid) (milliseconds)"},
+                {"name": "led", "type": "uint8_t", "description": "LED index on the rgb-led controller"},
+                {"name": "brightness", "type": "uint8_t", "description": "Brightness applied to the colour channels (0 to 100 %)"},
+                {"name": "colors", "type": "uint8_t", "num": 0, "description": "Colour channel intensities (0 to 255) in the LED colour mapping order (empty = turn the LED off)"}
+            ],
+            "response_params": [
+                {"name": "num_colors", "type": "uint8_t", "description": "Number of colour channels of the LED (0 = unknown)"},
+                {"name": "color_mapping", "type": "uint8_t", "num": 0, "description": "LED_COLOR_ID of each colour channel"}
+            ]
+        },
         "30000": {
             "name": "security_state",
             "description": "Query current security state and validate identity",

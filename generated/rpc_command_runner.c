@@ -400,6 +400,14 @@ static const struct command_impl command_impls[] = {
 		.request_len = sizeof(struct rpc_audio_alert_request),
 	},
 #endif /* CONFIG_INFUSE_RPC_COMMAND_AUDIO_ALERT */
+#ifdef CONFIG_INFUSE_RPC_COMMAND_LED_SET
+	{
+		.handler = rpc_command_led_set,
+		.command_id = RPC_ID_LED_SET,
+		.required_auth = CONFIG_INFUSE_RPC_COMMAND_LED_SET_REQUIRED_AUTH,
+		.request_len = sizeof(struct rpc_led_set_request),
+	},
+#endif /* CONFIG_INFUSE_RPC_COMMAND_LED_SET */
 #ifdef CONFIG_INFUSE_RPC_COMMAND_SECURITY_STATE
 	{
 		.handler = rpc_command_security_state,

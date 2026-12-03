@@ -168,7 +168,8 @@
                 {"name": "GNSS_POWER_UP_FAILED", "value": -1241},
                 {"name": "GNSS_POLL_UNIQUE_ID_FAILED", "value": -1242},
                 {"name": "GNSS_POLL_VERSION_FAILED", "value": -1243},
-                {"name": "GNSS_UNEXPECTED_PAYLOAD", "value": -1244}
+                {"name": "GNSS_UNEXPECTED_PAYLOAD", "value": -1244},
+                {"name": "TIME_UNKNOWN", "value": -1245}
             ]
         },
         {
@@ -176,6 +177,12 @@
             "errors": [
                 {"name": "AUDIO_VOLUME_SET_FAILED", "value": -1260},
                 {"name": "AUDIO_TONE_FAILED", "value": -1261}
+            ]
+        },
+        {
+            "description": "LED output errors.",
+            "errors": [
+                {"name": "LED_SET_FAILED", "value": -1280}
             ]
         }
     ]
