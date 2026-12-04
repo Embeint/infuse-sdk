@@ -60,6 +60,11 @@ class release_build(WestCommand):
             action="store_true",
             help="Do not run remote git operations",
         )
+        parser.add_argument(
+            "--force-git-hash",
+            type=str,
+            help=argparse.SUPPRESS,
+        )
         return parser
 
     def _absolute_path(self, relative_root: pathlib.Path, path: str) -> pathlib.Path:
@@ -235,7 +240,12 @@ class release_build(WestCommand):
             contents = [line.split("=") for line in f.readlines()]
             m = {line[0].strip(): line[1].strip() for line in contents}
 
-        commit_hash = str(repo.head.commit)
+        if self.args.force_git_hash is not None:
+            commit_hash = self.args.force_git_hash.lower()
+            if not re.match(r"^[0-9a-f]{8,40}$", commit_hash):
+                sys.exit(f"Invalid forced git hash: {self.args.force_git_hash}")
+        else:
+            commit_hash = str(repo.head.commit)
         if self.version is None:
             prefix = f"{m['VERSION_MAJOR']}.{m['VERSION_MINOR']}.{m['PATCHLEVEL']}"
         else:
@@ -662,7 +672,7 @@ class release_build(WestCommand):
                     "remote": project.url,
                     "commit": project.revision,
                 }
-        if self.args.skip_git or self.args.ignore_git:
+        if self.args.skip_git or self.args.ignore_git or self.args.force_git_hash is not None:
             manifest["configuration"]["dirty"] = True
 
         cloud = self.cloud_configuration(build_configs)
