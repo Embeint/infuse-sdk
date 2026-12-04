@@ -22,6 +22,10 @@
 #define WPA_READY_CALLER_WAIT K_SECONDS(1)
 
 static struct net_mgmt_event_callback wifi_mgmt_cb;
+#ifdef CONFIG_KV_STORE_KEY_WIFI_MAC
+static struct net_mgmt_event_callback iface_mgmt_cb;
+static struct k_work mac_store;
+#endif /* CONFIG_KV_STORE_KEY_WIFI_MAC */
 #ifdef CONFIG_NET_DHCPV4
 static struct net_mgmt_event_callback ipv4_mgmt_cb;
 #endif /* CONFIG_NET_DHCPV4 */
@@ -405,6 +409,33 @@ static void kv_value_changed(uint16_t key, const void *data, size_t data_len, vo
 	}
 }
 
+#ifdef CONFIG_KV_STORE_KEY_WIFI_MAC
+static void mac_store_worker(struct k_work *work)
+{
+	struct net_linkaddr *link_addr = net_if_get_link_addr(wifi_if);
+	KV_KEY_TYPE(KV_KEY_WIFI_MAC) mac;
+
+	if (link_addr->len != sizeof(mac.mac)) {
+		/* Link address not yet populated by the driver */
+		return;
+	}
+	memcpy(mac.mac, link_addr->addr, sizeof(mac.mac));
+	(void)KV_STORE_WRITE(KV_KEY_WIFI_MAC, &mac);
+}
+
+static void iface_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
+				     struct net_if *iface)
+{
+	if ((iface != wifi_if) || (mgmt_event != NET_EVENT_IF_UP)) {
+		return;
+	}
+	/* Some drivers only populate the link address when the interface is brought up.
+	 * KV store writes can be stack intensive, run from the system workqueue.
+	 */
+	k_work_submit(&mac_store);
+}
+#endif /* CONFIG_KV_STORE_KEY_WIFI_MAC */
+
 #ifdef CONFIG_NET_DHCPV4
 static void ipv4_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
 				    struct net_if *iface)
@@ -438,6 +469,15 @@ static void wifi_mgmt_init(struct conn_mgr_conn_binding *const binding)
 
 	net_mgmt_init_event_callback(&wifi_mgmt_cb, wifi_mgmt_event_handler, WIFI_MGMT_EVENTS);
 	net_mgmt_add_event_callback(&wifi_mgmt_cb);
+#ifdef CONFIG_KV_STORE_KEY_WIFI_MAC
+	/* Store the MAC address now and whenever the interface comes up. This function runs
+	 * on the connection manager thread, which has minimal stack, so defer the KV write.
+	 */
+	k_work_init(&mac_store, mac_store_worker);
+	net_mgmt_init_event_callback(&iface_mgmt_cb, iface_mgmt_event_handler, NET_EVENT_IF_UP);
+	net_mgmt_add_event_callback(&iface_mgmt_cb);
+	k_work_submit(&mac_store);
+#endif /* CONFIG_KV_STORE_KEY_WIFI_MAC */
 #ifdef CONFIG_NET_DHCPV4
 	/* Log the IP address assigned by the network */
 	net_mgmt_init_event_callback(&ipv4_mgmt_cb, ipv4_mgmt_event_handler,

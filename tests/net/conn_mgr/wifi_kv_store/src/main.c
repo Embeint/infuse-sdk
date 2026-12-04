@@ -354,6 +354,47 @@ ZTEST(wifi_kv_store, test_bad_psk)
 	k_sleep(K_MSEC(10));
 }
 
+ZTEST(wifi_kv_store, test_mac_address)
+{
+	KV_STRING_CONST(ssid, CONFIG_WIFI_SIM_AP_SSID);
+	KV_STRING_CONST(psk, CONFIG_WIFI_SIM_AP_PSK);
+	struct net_if *iface = net_if_get_first_wifi();
+	struct net_linkaddr *link_addr = net_if_get_link_addr(iface);
+	KV_KEY_TYPE(KV_KEY_WIFI_MAC) mac;
+
+	validate_initial(iface);
+	zassert_equal(sizeof(mac.mac), link_addr->len);
+
+	/* MAC address stored on boot */
+	zassert_equal(sizeof(mac), KV_STORE_READ(KV_KEY_WIFI_MAC, &mac));
+	zassert_mem_equal(link_addr->addr, mac.mac, sizeof(mac.mac));
+
+	/* Delete the stored value */
+	zassert_equal(0, kv_store_delete(KV_KEY_WIFI_MAC));
+	zassert_false(kv_store_key_exists(KV_KEY_WIFI_MAC));
+
+	zassert_equal(sizeof(ssid), kv_store_write(KV_KEY_WIFI_SSID, &ssid, sizeof(ssid)));
+	zassert_equal(sizeof(psk), kv_store_write(KV_KEY_WIFI_PSK, &psk, sizeof(psk)));
+	k_sleep(K_MSEC(200));
+
+	/* Connect to the network */
+	conn_mgr_all_if_up(true);
+	conn_mgr_all_if_connect(true);
+	k_sleep(K_SECONDS(1));
+	validate_connected(iface);
+
+	/* MAC address stored again when the interface comes up */
+	zassert_equal(sizeof(mac), KV_STORE_READ(KV_KEY_WIFI_MAC, &mac));
+	zassert_mem_equal(link_addr->addr, mac.mac, sizeof(mac.mac));
+
+	/* Turn off all interfaces */
+	conn_mgr_all_if_disconnect(true);
+	/* Delay required due to the instantaneous behaviour of posix */
+	k_sleep(K_MSEC(10));
+	conn_mgr_all_if_down(true);
+	k_sleep(K_MSEC(10));
+}
+
 static void test_before(void *fixture)
 {
 	struct net_if *iface = net_if_get_first_wifi();

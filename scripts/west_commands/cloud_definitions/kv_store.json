@@ -279,6 +279,16 @@
                 {"name": "channels", "type": "uint8_t", "num": 0, "description": "WiFi channels network uses"}
             ]
         },
+        "23": {
+            "name": "WIFI_MAC",
+            "description": "WiFi interface MAC address",
+            "reflect": true,
+            "read_only": true,
+            "default": "y if WIFI",
+            "fields": [
+                {"name": "mac", "type": "uint8_t", "num": 6, "description": "MAC address bytes", "display": {"fmt": "hex", "digits": 12}, "conversion": {"int": "big"}}
+            ]
+        },
         "30": {
             "name": "NTP_SERVER_URL",
             "description": "URL of the NTP server to use for time synchronisation",
