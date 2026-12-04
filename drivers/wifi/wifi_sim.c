@@ -16,6 +16,9 @@
 
 #include <infuse/drivers/wifi/wifi_sim.h>
 
+/* Locally administered unicast address */
+static uint8_t sim_wifi_mac[WIFI_MAC_ADDR_LEN] = {0x02, 0x00, 0x5E, 0x10, 0x20, 0x30};
+
 struct wifi_sim_iface_data {
 	struct scan_filter {
 		struct wifi_scan_params params;
@@ -285,6 +288,7 @@ static void sim_wifi_init(struct net_if *iface)
 
 	iface->if_dev->offload = &offload_dummy;
 	data->iface = iface;
+	(void)net_if_set_link_addr(iface, sim_wifi_mac, sizeof(sim_wifi_mac), NET_LINK_ETHERNET);
 
 	if (!IS_ENABLED(CONFIG_WIFI_SIM_IF_AUTO_START)) {
 		net_if_flag_set(iface, NET_IF_NO_AUTO_START);
