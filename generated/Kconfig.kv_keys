@@ -119,6 +119,12 @@ config KV_STORE_KEY_WIFI_CHANNELS
 	help
 	  WiFi band and channel configuration
 
+config KV_STORE_KEY_WIFI_MAC
+	bool "Enable KV key WIFI_MAC"
+	default y if WIFI
+	help
+	  WiFi interface MAC address
+
 config KV_STORE_KEY_NTP_SERVER_URL
 	bool "Enable KV key NTP_SERVER_URL"
 	default y if SNTP
