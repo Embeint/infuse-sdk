@@ -691,6 +691,13 @@
             "fields": [
                 {"name": "illuminance", "type": "uint32_t", "description": "Ambient light illuminance (millilux)", "conversion": {"m": 0.001, "c": 0}, "display": {"fmt": "float", "digits": 3, "postfix": "lux"}}
             ]
+        },
+        "72": {
+            "name": "WIFI_STATUS",
+            "description": "Current WiFi network connection status",
+            "fields": [
+                {"name": "network", "type": "struct tdf_struct_wifi_network_params", "description": "Network parameters"}
+            ]
         }
     }
 }

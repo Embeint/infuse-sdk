@@ -869,6 +869,12 @@ struct tdf_ambient_light {
 	uint32_t illuminance;
 } __packed;
 
+/** Current WiFi network connection status */
+struct tdf_wifi_status {
+	/** Network parameters */
+	struct tdf_struct_wifi_network_params network;
+} __packed;
+
 /** Infuse-IoT builtin TDF definitions */
 enum tdf_builtin_id {
 	/** Common announcement packet */
@@ -1011,6 +1017,8 @@ enum tdf_builtin_id {
 	TDF_STORAGE_TEMPERATURE = 70,
 	/** Ambient light level */
 	TDF_AMBIENT_LIGHT = 71,
+	/** Current WiFi network connection status */
+	TDF_WIFI_STATUS = 72,
 	/** End of builtin TDF range */
 	TDF_BUILTIN_END = 1024,
 };
@@ -1085,6 +1093,7 @@ enum tdf_builtin_id {
 #define _TDF_ENERGY_HARVESTER_ACCUMULATED_TYPE struct tdf_energy_harvester_accumulated
 #define _TDF_STORAGE_TEMPERATURE_TYPE          struct tdf_storage_temperature
 #define _TDF_AMBIENT_LIGHT_TYPE                struct tdf_ambient_light
+#define _TDF_WIFI_STATUS_TYPE                  struct tdf_wifi_status
 
 /** Size of builtin TDF definitions */
 enum tdf_builtin_size {
@@ -1156,6 +1165,7 @@ enum tdf_builtin_size {
 	_TDF_ENERGY_HARVESTER_ACCUMULATED_SIZE = sizeof(struct tdf_energy_harvester_accumulated),
 	_TDF_STORAGE_TEMPERATURE_SIZE = sizeof(struct tdf_storage_temperature),
 	_TDF_AMBIENT_LIGHT_SIZE = sizeof(struct tdf_ambient_light),
+	_TDF_WIFI_STATUS_SIZE = sizeof(struct tdf_wifi_status),
 };
 
 /** @endcond */
