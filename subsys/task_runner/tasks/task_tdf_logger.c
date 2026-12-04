@@ -10,6 +10,8 @@
 #include <zephyr/random/random.h>
 #include <zephyr/sys/crc.h>
 #include <zephyr/zbus/zbus.h>
+#include <zephyr/net/net_if.h>
+#include <zephyr/net/wifi_mgmt.h>
 
 #include <infuse/drivers/imu/tdf.h>
 #include <infuse/lib/lte_modem_monitor/tdf.h>
@@ -211,7 +213,40 @@ static void log_accel(uint8_t loggers, uint64_t timestamp)
 #endif
 }
 
-static void log_network_connection(uint8_t loggers, uint64_t timestamp)
+static void log_wifi_connection(uint8_t loggers, uint64_t timestamp)
+{
+#ifdef CONFIG_WIFI
+	struct net_if *iface = net_if_get_first_wifi();
+	struct wifi_iface_status status = {0};
+	struct tdf_wifi_status tdf = {0};
+
+	if (iface == NULL) {
+		return;
+	}
+	/* Query the current interface state */
+	if (net_mgmt(NET_REQUEST_WIFI_IFACE_STATUS, iface, &status, sizeof(status)) != 0) {
+		return;
+	}
+	/* Network parameters are only meaningful while connected */
+	if (status.state != WIFI_STATE_COMPLETED) {
+		return;
+	}
+	/* Convert to TDF */
+	memcpy(tdf.network.bssid, status.bssid, sizeof(tdf.network.bssid));
+	tdf.network.band = status.band;
+	tdf.network.channel = status.channel;
+	tdf.network.iface_mode = status.iface_mode;
+	tdf.network.link_mode = status.link_mode;
+	tdf.network.security = status.security;
+	tdf.network.rssi = status.rssi;
+	tdf.network.beacon_interval = status.beacon_interval;
+	tdf.network.twt_capable = status.twt_capable;
+	/* Add to specified loggers */
+	TDF_DATA_LOGGER_LOG(loggers, TDF_WIFI_STATUS, timestamp, &tdf);
+#endif /* CONFIG_WIFI */
+}
+
+static void log_lte_connection(uint8_t loggers, uint64_t timestamp)
 {
 #ifdef CONFIG_TASK_RUNNER_TASK_TDF_LOGGER_LTE_MODEM_MONITOR
 	struct tdf_lte_conn_status tdf;
@@ -226,7 +261,13 @@ static void log_network_connection(uint8_t loggers, uint64_t timestamp)
 	tdf_lte_conn_status_from_monitor(&state, &tdf, rsrp, rsrq);
 	/* Add to specified loggers */
 	TDF_DATA_LOGGER_LOG(loggers, TDF_LTE_CONN_STATUS, timestamp, &tdf);
-#endif /* TASK_RUNNER_TASK_TDF_LOGGER_LTE_MODEM_MONITOR */
+#endif /* CONFIG_TASK_RUNNER_TASK_TDF_LOGGER_LTE_MODEM_MONITOR */
+}
+
+static void log_network_connection(uint8_t loggers, uint64_t timestamp)
+{
+	log_wifi_connection(loggers, timestamp);
+	log_lte_connection(loggers, timestamp);
 }
 
 static void log_soc_temperature(uint8_t loggers, uint64_t timestamp)
