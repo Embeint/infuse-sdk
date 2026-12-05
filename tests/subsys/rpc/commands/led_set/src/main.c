@@ -11,6 +11,7 @@
 #include <zephyr/dt-bindings/led/led.h>
 
 #include <infuse/drivers/led/led_native_sim.h>
+#include <infuse/rpc/commands/led_set.h>
 #include <infuse/rpc/errors.h>
 #include <infuse/rpc/types.h>
 #include <infuse/epacket/packet.h>
@@ -420,12 +421,84 @@ ZTEST(rpc_command_led_set, test_start_past_finished)
 	expect_rgb(0, 0, 0);
 }
 
+ZTEST(rpc_command_led_set, test_override_solid)
+{
+	struct led_set_params params = {
+		.brightness = 100,
+		.colors = orange,
+		.num_colors = ARRAY_SIZE(orange),
+	};
+	const uint8_t green[] = {0, 255, 0};
+	const uint8_t blue[] = {0, 0, 255};
+
+	run_led_set(1, &params, 0);
+	expect_rgb(255, 128, 0);
+
+	/* Application takes control of the LED */
+	infuse_rpc_command_led_set_override(true);
+	zassert_equal(0, led_set_color(rgb_led, 0, ARRAY_SIZE(blue), blue));
+	expect_rgb(0, 0, 255);
+
+	/* Requests are accepted but do not change the LED */
+	params.colors = green;
+	run_led_set(2, &params, 0);
+	expect_rgb(0, 0, 255);
+	k_sleep(K_MSEC(500));
+	expect_rgb(0, 0, 255);
+
+	/* Most recent request is applied once the override ends */
+	infuse_rpc_command_led_set_override(false);
+	expect_rgb(0, 255, 0);
+}
+
+ZTEST(rpc_command_led_set, test_override_blink)
+{
+	struct led_set_params params = {
+		.duration_ms = 1000,
+		.on_ms = 100,
+		.off_ms = 100,
+		.brightness = 100,
+		.colors = orange,
+		.num_colors = ARRAY_SIZE(orange),
+	};
+	const uint8_t red[] = {255, 0, 0};
+	int64_t base = k_uptime_ticks();
+
+	run_led_set(1, &params, 0);
+	sleep_until_ms(base, 25);
+	expect_rgb(255, 128, 0);
+
+	/* Application state is not modified by the blinking */
+	infuse_rpc_command_led_set_override(true);
+	zassert_equal(0, led_set_color(rgb_led, 0, ARRAY_SIZE(red), red));
+	for (int i = 0; i < 6; i++) {
+		sleep_until_ms(base, 75 + (50 * i));
+		expect_rgb(255, 0, 0);
+	}
+
+	/* Restored in phase with the original start, 25 ms into an off period */
+	sleep_until_ms(base, 325);
+	infuse_rpc_command_led_set_override(false);
+	expect_rgb(0, 0, 0);
+	sleep_until_ms(base, 425);
+	expect_rgb(255, 128, 0);
+
+	/* Pattern finishes while overridden, LED turned off on restore */
+	infuse_rpc_command_led_set_override(true);
+	zassert_equal(0, led_set_color(rgb_led, 0, ARRAY_SIZE(red), red));
+	sleep_until_ms(base, 1100);
+	expect_rgb(255, 0, 0);
+	infuse_rpc_command_led_set_override(false);
+	expect_rgb(0, 0, 0);
+}
+
 static void led_set_before(void *fixture)
 {
 	struct led_set_params off = {0};
 	uint8_t white_off = 0;
 
 	/* Cancel any running pattern and reset the LEDs */
+	infuse_rpc_command_led_set_override(false);
 	epoch_time_reset();
 	run_led_set(UINT32_MAX, &off, 0);
 	(void)led_set_color(rgb_led, 1, 1, &white_off);
