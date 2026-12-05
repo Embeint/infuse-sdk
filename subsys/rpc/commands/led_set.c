@@ -11,6 +11,7 @@
 #include <zephyr/drivers/led.h>
 
 #include <infuse/rpc/commands.h>
+#include <infuse/rpc/commands/led_set.h>
 #include <infuse/rpc/types.h>
 #include <infuse/time/epoch.h>
 
@@ -22,8 +23,11 @@ static void led_set_update(struct k_work *work);
 
 static const struct device *rgb_led = DEVICE_DT_GET(DT_ALIAS(rgb_led));
 static K_WORK_DELAYABLE_DEFINE(led_work, led_set_update);
+/* Protects @ref state and @ref led_override */
+static K_MUTEX_DEFINE(led_lock);
+/* LEDs are not written while the application has taken control */
+static bool led_override;
 
-/* Only modified by the RPC handler while @ref led_work is idle */
 static struct led_set_state {
 	/* Uptime ticks of the pattern start, blinking is phase aligned to this instant */
 	int64_t start;
@@ -37,6 +41,8 @@ static struct led_set_state {
 	uint8_t num_colors;
 	uint8_t led;
 	bool has_end;
+	/* A pattern has been requested */
+	bool valid;
 } state;
 
 static int led_write(bool on)
@@ -45,6 +51,10 @@ static int led_write(bool on)
 	const uint8_t *colors = on ? state.colors : off;
 	int rc;
 
+	if (led_override) {
+		/* Pattern timing continues, the state is applied when the override ends */
+		return 0;
+	}
 	rc = led_set_color(rgb_led, state.led, state.num_colors, colors);
 	if ((rc == -ENOSYS) && (state.num_colors == 1)) {
 		/* Single channel LED without colour support */
@@ -98,10 +108,29 @@ static int led_set_run(void)
 
 static void led_set_update(struct k_work *work)
 {
-	int rc = led_set_run();
+	int rc;
 
+	k_mutex_lock(&led_lock, K_FOREVER);
+	rc = led_set_run();
+	k_mutex_unlock(&led_lock);
 	if (rc < 0) {
 		LOG_ERR("Failed to update LED (%d)", rc);
+	}
+}
+
+void infuse_rpc_command_led_set_override(bool override)
+{
+	int rc = 0;
+
+	k_mutex_lock(&led_lock, K_FOREVER);
+	led_override = override;
+	if (!override && state.valid) {
+		/* Restore the current state of the pattern */
+		rc = led_set_run();
+	}
+	k_mutex_unlock(&led_lock);
+	if (rc < 0) {
+		LOG_ERR("Failed to restore LED (%d)", rc);
 	}
 }
 
@@ -141,6 +170,8 @@ struct net_buf *rpc_command_led_set(struct net_buf *request)
 	}
 
 	/* Store the requested state, colours scaled by the brightness */
+	k_mutex_lock(&led_lock, K_FOREVER);
+	state.valid = true;
 	state.led = req->led;
 	state.start = now;
 	state.end = 0;
@@ -176,6 +207,7 @@ struct net_buf *rpc_command_led_set(struct net_buf *request)
 		LOG_ERR("Failed to set LED (%d)", rc);
 		rc = INFUSE_RPC_ERROR_LED_SET_FAILED;
 	}
+	k_mutex_unlock(&led_lock);
 
 	/* Report the LED colour mapping */
 	if (info != NULL) {
