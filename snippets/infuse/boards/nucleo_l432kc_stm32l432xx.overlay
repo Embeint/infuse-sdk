@@ -62,6 +62,10 @@
  * The secondary slot is one sector larger, as required by MCUboot swap-using-offset.
  */
 &flash0 {
+	ranges = <0x0 0x08000000 DT_SIZE_K(256)>;
+	#address-cells = <1>;
+	#size-cells = <1>;
+
 	partitions {
 		ranges;
 		#address-cells = <1>;
