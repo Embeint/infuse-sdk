@@ -47,6 +47,31 @@ config TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305_SW_POLY1305
 	  Decryption where the plaintext overwrites the ciphertext falls back
 	  to the Oberon implementation.
 
+config TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305
+	bool "Accelerate ChaCha20-Poly1305 with the CC3XX CryptoCell"
+	# Secure-only builds, driver runs in the application image
+	depends on TF_PSA_CRYPTO_NRF_ACCELERATOR || BUILD_WITH_TFM
+	depends on PSA_WANT_ALG_CHACHA20_POLY1305 || BUILD_WITH_TFM
+	depends on HW_CC3XX || BUILD_WITH_TFM
+	# TF-M builds, driver runs in the crypto partition of the secure image
+	depends on TFM_PARTITION_CRYPTO || !BUILD_WITH_TFM
+	depends on SOC_SERIES_NRF53 || SOC_SERIES_NRF91 || !BUILD_WITH_TFM
+	select TFM_CRYPTO_CC3XX_PLATFORM_LIB if BUILD_WITH_TFM
+	default y
+	help
+	  Generate the ChaCha20 keystream of one-shot ChaCha20-Poly1305
+	  operations on the CC3XX CryptoCell (nRF53 and nRF91 Series) through
+	  the nrfxlib PSA cipher driver, while computing Poly1305 in software.
+	  The CryptoCell Poly1305 implementation has a large fixed cost per
+	  operation, making the split faster than both the software and the
+	  full hardware implementations at all message lengths. Operations on
+	  buffers that the CryptoCell DMA cannot access, and operations from
+	  interrupt context, continue to use Oberon.
+
+	  With TF-M, the accelerator is built into the crypto partition of
+	  the secure image, along with the Infuse-IoT dispatch layer.
+	  Multi-part operations use the TF-PSA-Crypto implementation.
+
 config TF_PSA_CRYPTO_CRACEN_SHA2
 	bool
 	default y if TF_PSA_CRYPTO_CRACEN_SHA224 || TF_PSA_CRYPTO_CRACEN_SHA256 || \
