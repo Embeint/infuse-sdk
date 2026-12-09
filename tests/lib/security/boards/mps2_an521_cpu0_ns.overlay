@@ -3,12 +3,6 @@
  * mirror the storage partition from the AN385.
  */
 
-/* The TF-M image layout partitions have no non-secure flash driver. Keep them
- * out of the flash map, they are still referenced for linking and signing.
- */
-&{/reserved-memory@0/partitions} {
-	status = "disabled";
-};
 / {
 	chosen {
 		infuse,kv-partition = &storage_partition;
