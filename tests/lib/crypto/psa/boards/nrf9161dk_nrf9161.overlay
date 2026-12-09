@@ -1,0 +1,4 @@
+/* CryptoCell used by the ChaCha20-Poly1305 driver under test */
+&cryptocell {
+	status = "okay";
+};
