@@ -627,8 +627,12 @@ static void epacket_udp_send(const struct device *dev, struct net_buf *buf)
 		if (udp_state.ack_countdown == 0) {
 			LOG_INF("Disconnecting due to no RX packets");
 			cleanup_interface(dev);
-			/* Force a requery of DNS */
-			(void)k_event_clear(&udp_state.state, UDP_STATE_VALID_DNS);
+			/* Force a requery of DNS, unless the server is an IP address */
+			struct net_in_addr ip_literal;
+
+			if (net_addr_pton(NET_AF_INET, INFUSE_CLOUD_URL, &ip_literal) != 0) {
+				(void)k_event_clear(&udp_state.state, UDP_STATE_VALID_DNS);
+			}
 #ifdef CONFIG_MEMFAULT_INFUSE_METRICS_SYNC_SUCCESS_EPACKET_UDP
 			/* Notify Memfault backend of sync failure */
 			memfault_metrics_connectivity_record_sync_failure();
