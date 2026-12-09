@@ -11,9 +11,8 @@
 &cpuapp_rram {
 	reg = <0x0 DT_SIZE_K(1524)>;
 };
-&cpuapp_sram {
-	reg = <0x20000000 (DT_SIZE_K(256) - 0x100)>;
-	ranges = <0x0 0x20000000 (DT_SIZE_K(256) - 0x100)>;
+&cpuapp_sram_app {
+	reg = <0x60 (DT_SIZE_K(256) - 0x100 - 0x60)>;
 };
 /delete-node/ &slot0_partition;
 /delete-node/ &slot1_partition;
