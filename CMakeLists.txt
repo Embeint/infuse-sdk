@@ -45,7 +45,7 @@ if(CONFIG_INFUSE_SDK)
     set(INFUSE_TFM_MBEDTLS_PATH ${INFUSE_DIR}/include/infuse/tfm/mbedtls_config_extra.h)
     set_property(TARGET zephyr_property_target
       APPEND PROPERTY TFM_CMAKE_OPTIONS
-      -DTFM_MBEDCRYPTO_PLATFORM_EXTRA_CONFIG_PATH=${INFUSE_TFM_MBEDTLS_PATH}
+      -DTFM_TF_PSA_CRYPTO_PLATFORM_EXTRA_CONFIG_PATH=${INFUSE_TFM_MBEDTLS_PATH}
     )
   endif()
 endif()
