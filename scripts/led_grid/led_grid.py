@@ -13,7 +13,9 @@ other output of each instance is written to a per-instance log file.
 
 Instances are either numbered row by row from ``--base-id``, or positioned according to a
 ``--layout`` file (see ``led_layout.py``). A layout file allows the same device IDs and positions
-to be used by control scripts for both the emulated grid and a grid of real devices.
+to be used by control scripts for both the emulated grid and a grid of real devices. Cells that a
+layout file gives only by MAC address (a physical device whose ID is not known yet) are shown as
+placeholders, without an instance.
 
 Example:
 
@@ -32,7 +34,7 @@ import sys
 import threading
 import time
 
-from led_layout import Layout
+from led_layout import Device, Layout
 
 LED_LINE = re.compile(r"@LED (\S+) (\d+) (\d+) (\d+) (\d+)")
 
@@ -98,16 +100,19 @@ class Grid:
         self.cols = layout.cols
         self.events: queue.Queue = queue.Queue()
         self.instances: list[Instance] = []
+        # Cells given only by MAC address, which have no device ID to start an instance with
+        self.placeholders: list[Device] = [d for d in layout.devices if d.id is None]
         self._stagger = args.stagger
         self._started = 0
         self._next_start = time.monotonic()
 
         args.log_dir.mkdir(parents=True, exist_ok=True)
-        for idx, device in enumerate(layout.devices):
+        for idx, device in enumerate(d for d in layout.devices if d.id is not None):
             cmd = [str(args.exe), f"-infuse_id={device.id:#x}", *args.extra]
             log_path = args.log_dir / f"{device.id:016x}.log"
             self.instances.append(Instance(idx, device.id, device.x, device.y, cmd, log_path))
         self.by_position = {(inst.x, inst.y): inst for inst in self.instances}
+        self.placeholder_position = {(d.x, d.y): d for d in self.placeholders}
 
     def start_pending(self) -> bool:
         """Start instances that are due, returns True if any were started.
@@ -168,6 +173,12 @@ def _hex(rgb: tuple[int, int, int]) -> str:
     return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
+def _short_mac(device: Device) -> str:
+    """Last three octets of a MAC address, enough to identify a board in a cell label"""
+    assert device.mac is not None
+    return device.mac[-8:]
+
+
 def _text_leds(colours: list[tuple[int, int, int]], width: int) -> str:
     """Render LEDs as coloured blocks sharing ``width`` terminal columns"""
     colours = colours[:width]
@@ -195,6 +206,19 @@ def run_tk(grid: Grid, cell: int) -> None:
         highlightthickness=0,
     )
     canvas.pack()
+
+    # Cells without an instance, drawn once as an outline and the MAC address
+    for device in grid.placeholders:
+        x0 = device.x * cell + pad
+        y0 = device.y * (cell + label_h) + pad
+        canvas.create_rectangle(x0, y0, x0 + cell - 2 * pad, y0 + cell - 2 * pad, outline="#404040", dash=(4, 4))
+        canvas.create_text(
+            device.x * cell + cell // 2,
+            device.y * (cell + label_h) + cell + label_h // 2,
+            text=f"MAC {_short_mac(device)}",
+            fill="#808080",
+            font=("TkFixedFont", 9),
+        )
 
     # Canvas items for the LEDs of each cell, recreated when the number of LEDs changes
     leds: list[list[int]] = [[] for _ in grid.instances]
@@ -286,6 +310,11 @@ def run_text(grid: Grid) -> None:
                     ids = []
                     for c in range(grid.cols):
                         inst = grid.by_position.get((c, r))
+                        placeholder = grid.placeholder_position.get((c, r))
+                        if placeholder is not None:
+                            blocks.append(" (no sim) ")
+                            ids.append(f" {_short_mac(placeholder)} ")
+                            continue
                         if inst is None:
                             # Empty cell
                             blocks.append("          ")
@@ -374,8 +403,13 @@ def main() -> None:
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
 
+    if all(device.id is None for device in layout.devices):
+        parser.error(f"Layout {args.layout} has no device IDs to run instances for")
+
     grid = Grid(layout, args)
     print(f"Starting {len(grid.instances)} instances, logs in {args.log_dir}/", flush=True)
+    for device in grid.placeholders:
+        print(f"No instance for MAC {device.mac} at ({device.x}, {device.y}), it has no device ID", flush=True)
     try:
         if args.text:
             run_text(grid)
