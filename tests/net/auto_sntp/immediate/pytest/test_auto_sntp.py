@@ -80,9 +80,13 @@ def test_auto_sntp(sntp_server: LocalSntpServer, unlaunched_dut: DeviceAdapter):
     expect(lines, "Using cached SNTP address")
     expect_sync(lines)
 
+    # Immediate resync on reconnection with a reference recovered across a reboot
+    expect(lines, "Using cached SNTP address")
+    expect_sync(lines)
+
     expect(lines, r"TESTSUITE auto_sntp succeeded")
 
     # Every query reached the local server
     logger.info("SNTP queries: %d answered, %d ignored", sntp_server.answered, sntp_server.ignored)
-    assert sntp_server.answered == 4
+    assert sntp_server.answered == 5
     assert sntp_server.ignored == 3
