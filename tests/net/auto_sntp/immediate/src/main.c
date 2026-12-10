@@ -49,8 +49,8 @@ NET_MGMT_REGISTER_EVENT_HANDLER(l4_events, NET_EVENT_L4_CONNECTED, l4_event_hand
 static void reference_time_updated(enum epoch_time_source source, struct timeutil_sync_instant old,
 				   struct timeutil_sync_instant new, void *user_ctx)
 {
-	/* Our manual invalid time point */
-	if (source == TIME_SOURCE_GNSS) {
+	/* Our manual invalid time points */
+	if ((source == TIME_SOURCE_GNSS) || (source & TIME_SOURCE_RECOVERED)) {
 		return;
 	}
 
@@ -138,6 +138,17 @@ ZTEST(auto_sntp, test_auto_sntp)
 	zassert_equal(-EAGAIN, k_sem_take(&time_ref_updated, K_MSEC(500)));
 
 	/* But should occur at the expected time */
+	zassert_equal(0, k_sem_take(&time_ref_updated, K_SECONDS(1)));
+
+	/* Disconnect, and recover a time reference as on boot after a reboot */
+	zassert_equal(0, net_if_down(iface));
+	k_sleep(K_MSEC(500));
+	reference.local = k_uptime_ticks();
+	zassert_equal(
+		0, epoch_time_set_reference(TIME_SOURCE_RECOVERED | TIME_SOURCE_NTP, &reference));
+
+	/* A recovered reference doesn't delay the time sync on connecting */
+	zassert_equal(0, net_if_up(iface));
 	zassert_equal(0, k_sem_take(&time_ref_updated, K_SECONDS(1)));
 #endif /* CONFIG_NET_NATIVE_OFFLOADED_SOCKETS */
 }
