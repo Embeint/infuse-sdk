@@ -72,6 +72,21 @@ static uint32_t sntp_retry_delay_ms(void)
 	return delay;
 }
 
+/* Age of a time reference that can delay the next SNTP query, UINT32_MAX if there is none */
+static uint32_t sntp_reference_age(void)
+{
+	enum epoch_time_source source = epoch_time_get_source();
+
+	/* A reference recovered across a reboot assumes the reboot took no time, which is
+	 * wrong by the reboot duration (several seconds when MCUboot swaps an image).
+	 * Coarse sources are not a reason to avoid SNTP either.
+	 */
+	if (!epoch_time_precise_source(source) || (source & TIME_SOURCE_RECOVERED)) {
+		return UINT32_MAX;
+	}
+	return epoch_time_reference_age();
+}
+
 static void sntp_error_handle(void)
 {
 	uint32_t delay;
@@ -122,7 +137,7 @@ static void l4_event_handler(struct net_mgmt_event_callback *cb, uint64_t event,
 	uint32_t sync_age;
 
 	if (event == NET_EVENT_L4_CONNECTED) {
-		sync_age = epoch_time_reference_age();
+		sync_age = sntp_reference_age();
 		if (sync_age < CONFIG_SNTP_AUTO_RESYNC_AGE) {
 			delay = K_SECONDS(CONFIG_SNTP_AUTO_RESYNC_AGE - sync_age);
 		}
@@ -368,13 +383,10 @@ void sntp_auto_sync_point(void)
 		return;
 	}
 
-	/* Don't consider a coarse time sync as a reason to avoid SNTP */
-	if (epoch_time_precise_source(epoch_time_get_source())) {
-		sync_age = epoch_time_reference_age();
-		if (sync_age < CONFIG_SNTP_AUTO_RESYNC_AGE) {
-			/* SNTP not yet required */
-			return;
-		}
+	sync_age = sntp_reference_age();
+	if (sync_age < CONFIG_SNTP_AUTO_RESYNC_AGE) {
+		/* SNTP not yet required */
+		return;
 	}
 
 	/* Schedule the SNTP query */
@@ -394,8 +406,10 @@ static void reference_time_updated(enum epoch_time_source source, struct timeuti
 	ARG_UNUSED(old);
 	ARG_UNUSED(new);
 
-	if (!epoch_time_precise_source(source)) {
-		/* SNTP is a precise source, don't reschedule because of a coarse sync */
+	if (!epoch_time_precise_source(source) || (source & TIME_SOURCE_RECOVERED)) {
+		/* SNTP is a precise source, don't reschedule because of a coarse or recovered
+		 * reference
+		 */
 		return;
 	}
 
