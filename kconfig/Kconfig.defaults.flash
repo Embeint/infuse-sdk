@@ -1,0 +1,15 @@
+# Infuse-IoT SDK flash driver defaults
+#
+# Applied to every image built in an Infuse-IoT workspace (applications,
+# MCUboot, network core images), not only those with INFUSE_SDK enabled.
+#
+# Copyright (c) 2026 Embeint Holdings Pty Ltd
+# SPDX-License-Identifier: FSL-1.1-ALv2
+
+# Zephyr v4.5 dropped the RRAM write buffer to a single 128-bit word when
+# flash operations are synchronised with the radio, which makes large writes
+# (DFU image reconstruction, data logging) ~15x slower. Always default to the
+# maximum buffer size, as used by applications before v4.5. SoC specific
+# defaults (e.g. nRF54LV10A) are sourced earlier and take precedence.
+configdefault NRF_RRAM_WRITE_BUFFER_SIZE
+	default 32
