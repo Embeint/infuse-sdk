@@ -6,14 +6,18 @@
  * SPDX-License-Identifier: FSL-1.1-ALv2
  */
 
-#define __STDC_WANT_LIB_EXT1__ 1 /* Ask for the C11 memset_s() */
+/*
+ * Also built into the TF-M crypto partition (see tfm/crypto_partition.cmake), so must not
+ * depend on Zephyr APIs. Configuration is provided through the CONFIG_ symbols that the TF-M
+ * build defines to match the Kconfig options.
+ */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <string.h>
 
-#include <zephyr/kernel.h>
-
 #include <mbedtls/constant_time.h>
+#include <mbedtls/platform_util.h>
 #include <tf-psa-crypto/drivers/external_integration.h>
 
 #include "ocrypto_chacha20_poly1305.h"
@@ -27,14 +31,19 @@
 #ifdef CONFIG_TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305
 #include "cracen_chachapoly.h"
 #endif /* CONFIG_TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305 */
+#ifdef CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305
+#include "cc3xx_chachapoly.h"
+#endif /* CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305 */
 #ifdef CONFIG_TF_PSA_CRYPTO_CRACEN_HASH
 #include "cracen_hash.h"
 #endif /* CONFIG_TF_PSA_CRYPTO_CRACEN_HASH */
 
-/* Picolibc supports memset_s but doesn't define __STDC_LIB_EXT1__ */
-#if !defined(__STDC_LIB_EXT1__) && !defined(CONFIG_PICOLIBC)
-#error "memset_s() is required to clear sensitive data"
-#endif
+/* Only keys stored in plaintext in the key slot can be used by the implementations below */
+static inline bool key_is_transparent(const psa_key_attributes_t *attributes)
+{
+	return PSA_KEY_LIFETIME_GET_LOCATION(psa_get_key_lifetime(attributes)) ==
+	       PSA_KEY_LOCATION_LOCAL_STORAGE;
+}
 
 psa_status_t psa_driver_external_integration_init(void)
 {
@@ -358,7 +367,7 @@ psa_status_t
 psa_driver_external_integration_hash_abort(psa_driver_external_integration_hash_operation_t *ctx)
 {
 	/* Clear any intermediate state (may be derived from a key, e.g. HMAC) */
-	memset_s(ctx, sizeof(*ctx), 0, sizeof(*ctx));
+	mbedtls_platform_zeroize(ctx, sizeof(*ctx));
 	return PSA_SUCCESS;
 }
 
@@ -369,11 +378,14 @@ psa_status_t psa_driver_external_integration_aead_encrypt(
 	size_t plaintext_length, uint8_t *ciphertext, size_t ciphertext_size,
 	size_t *ciphertext_length)
 {
-#ifdef CONFIG_PSA_WANT_ALG_CHACHA20_POLY1305
+#ifdef PSA_WANT_ALG_CHACHA20_POLY1305
 	size_t output_size;
-	int __maybe_unused rc;
+#if defined(CONFIG_TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305) ||                                      \
+	defined(CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305)
+	int rc;
+#endif
 
-	if (alg != PSA_ALG_CHACHA20_POLY1305) {
+	if (alg != PSA_ALG_CHACHA20_POLY1305 || !key_is_transparent(attributes)) {
 		return PSA_ERROR_NOT_SUPPORTED;
 	}
 	if (key_buffer_size != ocrypto_chacha20_poly1305_KEY_BYTES) {
@@ -402,6 +414,23 @@ psa_status_t psa_driver_external_integration_aead_encrypt(
 		/* Operation not supported, fall back to the software implementation */
 	}
 #endif /* CONFIG_TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305 */
+#ifdef CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305
+	if (cc3xx_chachapoly_supported(key_buffer, nonce, nonce_length, plaintext, ciphertext,
+				       plaintext_length)) {
+		rc = cc3xx_chachapoly_crypt(false, key_buffer, nonce, additional_data,
+					    additional_data_length, plaintext, plaintext_length,
+					    ciphertext, ciphertext + plaintext_length);
+		if (rc == 0) {
+			*ciphertext_length = output_size;
+			return PSA_SUCCESS;
+		}
+		if (rc != -ENOTSUP) {
+			/* Output (and input for in-place operations) may have been modified */
+			return PSA_ERROR_HARDWARE_FAILURE;
+		}
+		/* Operation not supported, fall back to the software implementation */
+	}
+#endif /* CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305 */
 
 	ocrypto_chacha20_poly1305_encrypt(ciphertext + plaintext_length, ciphertext, plaintext,
 					  plaintext_length, additional_data, additional_data_length,
@@ -410,7 +439,7 @@ psa_status_t psa_driver_external_integration_aead_encrypt(
 	return PSA_SUCCESS;
 #else
 	return PSA_ERROR_NOT_SUPPORTED;
-#endif /* CONFIG_PSA_WANT_ALG_CHACHA20_POLY1305 */
+#endif /* PSA_WANT_ALG_CHACHA20_POLY1305 */
 }
 
 psa_status_t psa_driver_external_integration_aead_decrypt(
@@ -420,10 +449,10 @@ psa_status_t psa_driver_external_integration_aead_decrypt(
 	size_t ciphertext_length, uint8_t *plaintext, size_t plaintext_size,
 	size_t *plaintext_length)
 {
-#ifdef CONFIG_PSA_WANT_ALG_CHACHA20_POLY1305
+#ifdef PSA_WANT_ALG_CHACHA20_POLY1305
 	int rc;
 
-	if (alg != PSA_ALG_CHACHA20_POLY1305) {
+	if (alg != PSA_ALG_CHACHA20_POLY1305 || !key_is_transparent(attributes)) {
 		return PSA_ERROR_NOT_SUPPORTED;
 	}
 	if (key_buffer_size != ocrypto_chacha20_poly1305_KEY_BYTES) {
@@ -456,7 +485,7 @@ psa_status_t psa_driver_external_integration_aead_decrypt(
 			diff = mbedtls_ct_memcmp(computed_tag, tag, sizeof(computed_tag));
 		}
 		/* The valid tag for a forged ciphertext must not be left behind */
-		memset_s(computed_tag, sizeof(computed_tag), 0, sizeof(computed_tag));
+		mbedtls_platform_zeroize(computed_tag, sizeof(computed_tag));
 		if (rc == 0) {
 			if (diff != 0) {
 				memset(plaintext, 0, ciphertext_no_tag);
@@ -473,6 +502,36 @@ psa_status_t psa_driver_external_integration_aead_decrypt(
 		/* Operation not supported, fall back to the software implementation */
 	}
 #endif /* CONFIG_TF_PSA_CRYPTO_CRACEN_CHACHA20_POLY1305 */
+#ifdef CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305
+	if (cc3xx_chachapoly_supported(key_buffer, nonce, nonce_length, ciphertext, plaintext,
+				       ciphertext_no_tag)) {
+		uint8_t computed_tag[ocrypto_chacha20_poly1305_TAG_BYTES];
+		int diff = 0;
+
+		rc = cc3xx_chachapoly_crypt(true, key_buffer, nonce, additional_data,
+					    additional_data_length, ciphertext, ciphertext_no_tag,
+					    plaintext, computed_tag);
+		if (rc == 0) {
+			diff = mbedtls_ct_memcmp(computed_tag, tag, sizeof(computed_tag));
+		}
+		/* The valid tag for a forged ciphertext must not be left behind */
+		mbedtls_platform_zeroize(computed_tag, sizeof(computed_tag));
+		if (rc == 0) {
+			if (diff != 0) {
+				memset(plaintext, 0, ciphertext_no_tag);
+				return PSA_ERROR_INVALID_SIGNATURE;
+			}
+			*plaintext_length = ciphertext_no_tag;
+			return PSA_SUCCESS;
+		}
+		if (rc != -ENOTSUP) {
+			/* Output (and input for in-place operations) may have been modified */
+			memset(plaintext, 0, ciphertext_no_tag);
+			return PSA_ERROR_HARDWARE_FAILURE;
+		}
+		/* Operation not supported, fall back to the software implementation */
+	}
+#endif /* CONFIG_TF_PSA_CRYPTO_CC3XX_CHACHA20_POLY1305 */
 
 	rc = ocrypto_chacha20_poly1305_decrypt(tag, plaintext, ciphertext, ciphertext_no_tag,
 					       additional_data, additional_data_length, nonce,
@@ -481,7 +540,7 @@ psa_status_t psa_driver_external_integration_aead_decrypt(
 	return rc == 0 ? PSA_SUCCESS : PSA_ERROR_INVALID_SIGNATURE;
 #else
 	return PSA_ERROR_NOT_SUPPORTED;
-#endif /* CONFIG_PSA_WANT_ALG_CHACHA20_POLY1305 */
+#endif /* PSA_WANT_ALG_CHACHA20_POLY1305 */
 }
 
 psa_status_t psa_driver_external_integration_mac_compute(const psa_key_attributes_t *attributes,

@@ -8,7 +8,7 @@ if(CONFIG_BUILD_WITH_TFM)
   # Enable ChaCha20-Poly1305 in the secure image (normally done by CONFIG_INFUSE_SDK)
   set_property(TARGET zephyr_property_target
     APPEND PROPERTY TFM_CMAKE_OPTIONS
-    -DTFM_MBEDCRYPTO_PLATFORM_EXTRA_CONFIG_PATH=${INFUSE_DIR}/include/infuse/tfm/mbedtls_config_extra.h
+    -DTFM_TF_PSA_CRYPTO_PLATFORM_EXTRA_CONFIG_PATH=${INFUSE_DIR}/include/infuse/tfm/mbedtls_config_extra.h
   )
 endif()
 

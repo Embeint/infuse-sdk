@@ -19,12 +19,12 @@
 
 		cpuapp_cpucell_ipc_shm_ctrl: sram0_ns_modem@0 {
 			/* Modem IPC control */
-			reg = <0x0 0x728>;
+			reg = <0x0 0x4e8>;
 		};
 
-		cpuapp_cpucell_ipc_shm_heap: sram0_ns_modem@728 {
+		cpuapp_cpucell_ipc_shm_heap: sram0_ns_modem@4e8 {
 			/* Modem IPC transmit */
-			reg = <0x728 0x20d8>;
+			reg = <0x4e8 0x2318>;
 		};
 
 		cpucell_cpuapp_ipc_shm_heap: sram0_ns_modem@2800 {

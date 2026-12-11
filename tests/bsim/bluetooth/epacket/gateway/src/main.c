@@ -991,9 +991,18 @@ static void main_gateway_rpcs(void)
 	/* Small delay to allow disconnect to complete */
 	k_sleep(K_MSEC(10));
 
-	/* Connect timeout, disconnect should error */
-	connect.conn_timeout_ms = 10;
-	send_rpc(3, RPC_ID_BT_CONNECT_INFUSE, &connect, sizeof(connect));
+	/* Connect timeout to a peer that does not exist, disconnect should error.
+	 * A short timeout to the real peer is not deterministic, as the connection
+	 * can be established before the timeout expires.
+	 */
+	struct rpc_bt_connect_infuse_request connect_missing = connect;
+	struct rpc_bt_disconnect_request disconnect_missing;
+
+	connect_missing.peer.val[0] ^= 0x01;
+	connect_missing.conn_timeout_ms = 100;
+	disconnect_missing.peer = connect_missing.peer;
+
+	send_rpc(3, RPC_ID_BT_CONNECT_INFUSE, &connect_missing, sizeof(connect_missing));
 	buf = expect_response(3, RPC_ID_BT_CONNECT_INFUSE, INFUSE_RPC_ERROR_BT_CONNECTION_TIMEOUT);
 	if (buf == NULL) {
 		FAIL("Unexpected connection result\n");
@@ -1002,7 +1011,7 @@ static void main_gateway_rpcs(void)
 	connect_rsp = (void *)buf->data;
 	net_buf_unref(buf);
 
-	send_rpc(4, RPC_ID_BT_DISCONNECT, &disconnect, sizeof(disconnect));
+	send_rpc(4, RPC_ID_BT_DISCONNECT, &disconnect_missing, sizeof(disconnect_missing));
 	buf = expect_response(4, RPC_ID_BT_DISCONNECT, INFUSE_RPC_ERROR_BT_NOT_CONNECTED);
 	if (buf == NULL) {
 		FAIL("Unexpected disconnection result\n");

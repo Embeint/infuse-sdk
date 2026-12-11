@@ -18,6 +18,7 @@
 #include <infuse/fs/kv_store.h>
 #include <infuse/fs/kv_types.h>
 #include <infuse/reboot.h>
+#include <infuse/work_q.h>
 
 #include "../modem_monitor.h"
 
@@ -32,6 +33,7 @@ static struct {
 	uint8_t conn_status_loggers;
 #endif /* CONFIG_INFUSE_MODEM_MONITOR_CONN_STATE_LOG */
 	struct k_work_delayable shutdown_fallback;
+	struct k_work_delayable network_status_query;
 	bool at_link_dead;
 	enum cellular_sim_status sim_status;
 } monitor;
@@ -63,7 +65,7 @@ int lte_modem_monitor_signal_quality(int16_t *rsrp, int8_t *rsrq, bool cached)
 {
 	ARG_UNUSED(cached);
 
-	/* Rely on CELLULAR_EVENT_NETWORK_STATUS_CHANGED regularly updating the signals */
+	/* Updated by CELLULAR_EVENT_NETWORK_STATUS_CHANGED, from the network_status_query work */
 	*rsrp = monitor.network_state.cell.rsrp;
 	*rsrq = monitor.network_state.cell.rsrq;
 
@@ -142,10 +144,18 @@ static bool reg_status_is_registered(enum cellular_registration_status status)
 	       (status == CELLULAR_REGISTRATION_REGISTERED_ROAMING);
 }
 
+/* Statuses in which the modem is camped on, or looking for, a cell */
+static bool reg_status_has_cell(enum cellular_registration_status status)
+{
+	return reg_status_is_registered(status) || (status == CELLULAR_REGISTRATION_SEARCHING) ||
+	       (status == CELLULAR_REGISTRATION_DENIED);
+}
+
 static void registration_status_changed(const struct device *dev,
 					const struct cellular_evt_registration_status *rs)
 {
 	bool was_registered;
+	bool had_cell;
 
 	/* Callback does not mean that status has necessarily changed (unsolicited CxREG) */
 	if (rs->status == monitor.network_state.nw_reg_status) {
@@ -153,6 +163,7 @@ static void registration_status_changed(const struct device *dev,
 	}
 
 	was_registered = reg_status_is_registered(monitor.network_state.nw_reg_status);
+	had_cell = reg_status_has_cell(monitor.network_state.nw_reg_status);
 
 	LOG_DBG("Registration status: %d", rs->status);
 	monitor.network_state.nw_reg_status = rs->status;
@@ -164,6 +175,14 @@ static void registration_status_changed(const struct device *dev,
 		}
 	} else {
 		modem_monitor_ip_connectivity_expected(false);
+	}
+
+	/* Query the serving cell whenever there may be one, including when denied */
+	if (!reg_status_has_cell(rs->status)) {
+		k_work_cancel_delayable(&monitor.network_status_query);
+	} else if (!had_cell || (reg_status_is_registered(rs->status) && !was_registered)) {
+		/* Query immediately on reaching a cell, and again on registering */
+		infuse_work_reschedule(&monitor.network_status_query, K_NO_WAIT);
 	}
 }
 
@@ -193,6 +212,32 @@ static void sim_status_changed(const struct device *dev, const struct cellular_e
 {
 	LOG_DBG("SIM status: %d", ss->status);
 	monitor.sim_status = ss->status;
+}
+
+static void network_status_query(struct k_work *work)
+{
+	const struct device *modem = DEVICE_DT_GET(DT_ALIAS(modem));
+	int rc;
+
+	/* Stop if losing the cell raced the cancellation */
+	if (!reg_status_has_cell(monitor.network_state.nw_reg_status)) {
+		return;
+	}
+
+	/* The periodic modem script does not report the serving cell, query it so that
+	 * signal quality and cell changes are observed while searching, denied or registered.
+	 */
+	rc = cellular_query_network_status(modem);
+	if (rc == -ENOSYS) {
+		/* Not supported by the modem, don't retry */
+		return;
+	}
+	if ((rc != 0) && (rc != -EALREADY)) {
+		LOG_WRN("Network status query failed (%d)", rc);
+	}
+	infuse_work_reschedule(
+		&monitor.network_status_query,
+		K_SECONDS(CONFIG_INFUSE_CELLULAR_MODEM_MONITOR_NETWORK_STATUS_PERIOD));
 }
 
 static void modem_shutdown_fallback(struct k_work *work)
@@ -332,6 +377,7 @@ int lte_modem_monitor_init(void)
 #endif /* CONFIG_INFUSE_MODEM_MONITOR_DEFAULT_PDP_APN_SET */
 
 	k_work_init_delayable(&monitor.shutdown_fallback, modem_shutdown_fallback);
+	k_work_init_delayable(&monitor.network_status_query, network_status_query);
 
 	/* Setup KV callbacks */
 	monitor.lte_kv_cb.value_changed = lte_kv_value_changed;

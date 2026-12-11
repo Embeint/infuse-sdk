@@ -16,7 +16,7 @@ manifest:
 
   projects:
     - name: zephyr
-      revision: d2d4e6a8b6770dc71a1b5d0c76c26b55914cedfd
+      revision: 4ae054d8623844085f7d0290813bd930305ed9ce
       # Limit imported repositories to reduce clone time
       import:
         name-allowlist:
@@ -33,7 +33,6 @@ manifest:
           - loramac-node
           - fatfs
           - mbedtls
-          - mbedtls-3.6 # Required for TF-M build until TF-M jumps to v2.3
           - open-amp
           - segger
           - nrf_wifi
@@ -43,11 +42,11 @@ manifest:
           - picolibc
           - zcbor
     - name: mcuboot
-      revision: 88e5b0bd61bc354ce4c8e2d05113e3c5334930df
+      revision: 846d77427aa373ed367d8e9785ef22f957edb399
       path: bootloader/mcuboot
     - name: sdk-nrf
       path: modules/nrfconnect/sdk-nrf
-      revision: bfeda0e2f1ddadce4f87e3e1ee7e5a26522940f4
+      revision: 914796995cd4a392f852a85535e466e1f54822ef
       import: true
     - name: memfault-firmware-sdk
       path: modules/lib/memfault

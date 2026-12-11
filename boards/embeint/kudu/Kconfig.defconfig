@@ -11,19 +11,13 @@ configdefault CHARGER
 
 if NETWORKING
 
-# Pull-up resistor is missing for SIMDET to work
-choice MODEM_CELLULAR_SIM_DETECTION
-	default MODEM_CELLULAR_SIM_DETECTION_FORCE_PRESENT
-endchoice
-
 # We want to use the UART ASYNC API
 configdefault UART_ASYNC_API
 	default y
 configdefault UART_ASYNC_TX_CACHE_SIZE
 	default 64
-choice MODEM_BACKEND_UART_IMPL
-	default MODEM_BACKEND_UART_ASYNC_HWFC
-endchoice
+configdefault MODEM_BACKEND_UART_ASYNC_HWFC
+	default y
 configdefault UART_00_NRF_TX_BUFFER_SIZE
 	default 1536
 configdefault UART_00_INTERRUPT_DRIVEN

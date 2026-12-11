@@ -50,6 +50,8 @@ configdefault NET_IPV4
 configdefault NET_IPV6
 	# Disabled due to IPV6 addresses not being removed on network down
 	default n if !NRF_MODEM_LIB
+configdefault NET_IPV4_ROUTE
+	default n
 
 configdefault NET_MAX_CONN
 	# DNS + SNTP + UDP + WPA_SUPP consume the default 4
@@ -103,6 +105,8 @@ configdefault NET_SOCKETS_ENABLE_DTLS
 	default y
 configdefault MBEDTLS_KEY_EXCHANGE_PSK_ENABLED
 	default y
+configdefault MBEDTLS_SSL_SRV_C
+	default n
 configdefault PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
 	default y if !BUILD_WITH_TFM
 configdefault PSA_WANT_ALG_TLS12_PSK_TO_MS

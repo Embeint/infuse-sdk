@@ -17,3 +17,12 @@ config INFUSE_CELLULAR_MODEM_MONITOR_INIT_PRIORITY
 	  Must be later than INFUSE_COMMON_BOOT_INIT_PRIORITY to ensure
 	  default PDP configuration applies to KV store if the common init
 	  resets the KV store.
+
+config INFUSE_CELLULAR_MODEM_MONITOR_NETWORK_STATUS_PERIOD
+	int "Network status query period (seconds)"
+	depends on INFUSE_CELLULAR_MODEM_MONITOR
+	range 1 3600
+	default 60
+	help
+	  Period at which the serving cell status (including signal quality) is
+	  queried from the modem while searching, denied or registered.

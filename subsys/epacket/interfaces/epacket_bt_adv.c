@@ -27,10 +27,12 @@
 
 LOG_MODULE_REGISTER(epacket_bt_adv, CONFIG_EPACKET_BT_ADV_LOG_LEVEL);
 
-static void adv_set_complete(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_sent_info *info);
+static void adv_set_sent(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_sent_info *info);
+static void adv_set_connected(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_connected_info *info);
 
 static const struct bt_le_ext_adv_cb adv_cb = {
-	.sent = adv_set_complete,
+	.sent = adv_set_sent,
+	.connected = adv_set_connected,
 };
 static const struct bt_le_ext_adv_start_param adv_start_param = {
 	.timeout = 0,
@@ -88,9 +90,11 @@ static int bt_adv_broadcast(const struct device *dev, struct net_buf *pkt)
 		.id = BT_ID_DEFAULT,
 		.sid = 0U,
 		.secondary_max_skip = 0U,
-		.options = BT_LE_ADV_OPT_USE_IDENTITY | BT_LE_ADV_OPT_EXT_ADV | BT_LE_ADV_OPT_CONN,
+		.options = BT_LE_ADV_OPT_USE_IDENTITY | BT_LE_ADV_OPT_EXT_ADV | BT_LE_ADV_OPT_CONN |
+			   BT_LE_ADV_OPT_TX_POWER,
 		.interval_min = BT_GAP_ADV_FAST_INT_MIN_1,
 		.interval_max = BT_GAP_ADV_FAST_INT_MAX_1,
+		.tx_power = BT_HCI_LE_ADV_TX_POWER_MAX,
 		.peer = NULL,
 	};
 	struct bt_data *ad_data;
@@ -188,7 +192,7 @@ void epacket_bt_adv_send_next(void)
 	adv_set_active = false;
 }
 
-static void adv_set_complete(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_sent_info *info)
+static void adv_set_complete(struct bt_le_ext_adv *adv)
 {
 	uint8_t set_idx = bt_le_ext_adv_get_index(adv);
 	struct net_buf *curr;
@@ -203,6 +207,21 @@ static void adv_set_complete(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_sen
 
 	/* Notify processing thread that epacket_bt_adv_send_next should be called */
 	epacket_bt_adv_send_next_trigger();
+}
+
+static void adv_set_sent(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_sent_info *info)
+{
+	ARG_UNUSED(info);
+
+	adv_set_complete(adv);
+}
+
+static void adv_set_connected(struct bt_le_ext_adv *adv, struct bt_le_ext_adv_connected_info *info)
+{
+	ARG_UNUSED(info);
+
+	/* Accepting a connection disables the set before its event limit is reached. */
+	adv_set_complete(adv);
 }
 
 static void epacket_bt_adv_send(const struct device *dev, struct net_buf *buf)
@@ -233,7 +252,6 @@ static void epacket_bt_adv_send(const struct device *dev, struct net_buf *buf)
 static void scan_cb(const bt_addr_le_t *addr, int8_t rssi, uint8_t adv_type,
 		    struct net_buf_simple *buf)
 {
-	const char *bt_addr_le_str(const bt_addr_le_t *addr);
 	struct epacket_rx_metadata *meta;
 	struct net_buf *rx_buffer;
 

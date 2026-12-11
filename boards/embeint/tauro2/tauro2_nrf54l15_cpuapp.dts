@@ -14,7 +14,7 @@
 
 	chosen {
 		zephyr,code-partition = &slot0_partition;
-		zephyr,sram = &cpuapp_sram;
+		zephyr,sram = &cpuapp_sram_app;
 		zephyr,console = &rtt0;
 		zephyr,flash-controller = &rram_controller;
 		zephyr,flash = &cpuapp_rram;
@@ -86,6 +86,14 @@
 };
 
 &clock {
+	status = "okay";
+};
+
+&xo {
+	status = "okay";
+};
+
+&lfclk {
 	status = "okay";
 };
 
