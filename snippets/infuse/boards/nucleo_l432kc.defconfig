@@ -1,0 +1,6 @@
+if BOARD_NUCLEO_L432KC
+
+configdefault GPIO
+    default y
+
+endif # BOARD_NUCLEO_L432KC
