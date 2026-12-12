@@ -78,7 +78,7 @@ enum infuse_reboot_info_type {
 
 /**
  * Detailed information about the reboot location/cause
- * RISCV platforms have 16 byte alignment requirements for @ref arch_esf.
+ * RISCV platforms have 16 byte alignment requirements for @c arch_esf.
  * Still use __packed so we can guarantee the compiler does not shift memory layout.
  */
 union infuse_reboot_info {
