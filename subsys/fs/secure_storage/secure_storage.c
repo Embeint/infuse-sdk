@@ -10,6 +10,8 @@
 #include <zephyr/random/random.h>
 #include <zephyr/drivers/hwinfo.h>
 #include <zephyr/init.h>
+#include <zephyr/kernel.h>
+#include <zephyr/sys/util.h>
 
 #if defined(CONFIG_KV_STORE_NVS)
 #include <zephyr/kvss/nvs.h>
@@ -47,31 +49,98 @@ static psa_key_id_t secure_storage_key_id;
 
 LOG_MODULE_REGISTER(secure_storage, LOG_LEVEL_INF);
 
-psa_status_t psa_its_set(psa_storage_uid_t uid, uint32_t data_length, const void *p_data,
-			 psa_storage_create_flags_t create_flags)
+/* Serializes the operations that modify an entry, which read it back before deciding what to
+ * write or remove. psa_its_get() and psa_its_get_info() make a single KV store read and work on
+ * their own copy of the data, so they don't need it.
+ *
+ * The mutex is held across psa_aead_*() calls on secure_storage_key_id. That is only safe while
+ * the PSA core does not hold its own key slot lock when calling into ITS, which is the case as
+ * long as MBEDTLS_THREADING_C is disabled.
+ */
+static K_MUTEX_DEFINE(its_write_lock);
+
+/**
+ * @brief Read, validate and authenticate a stored entry
+ *
+ * @param uid PSA storage UID (already range checked)
+ * @param raw Storage for the encrypted entry
+ * @param plaintext Output buffer of @a MAX_PAYLOAD_SIZE bytes for the decrypted payload
+ * @param plaintext_len Length of the decrypted payload
+ *
+ * @retval PSA_SUCCESS Entry is valid, @a raw->info is authenticated
+ * @retval PSA_ERROR_DOES_NOT_EXIST Entry does not exist
+ * @retval PSA_ERROR_HARDWARE_FAILURE Entry could not be read from the KV store
+ * @retval PSA_ERROR_DATA_CORRUPT Entry is malformed, too large or failed authentication
+ */
+static psa_status_t load_entry(psa_storage_uid_t uid, struct secure_storage_format *raw,
+			       uint8_t *plaintext, size_t *plaintext_len)
 {
 	void *fs = kv_store_fs();
-	struct secure_storage_format data;
-	struct psa_storage_info_t info;
 	psa_status_t status;
-	size_t total_len = SIZE_MAX;
-	size_t out_len;
-	int rc;
+	size_t data_len;
+	ssize_t rc;
 
-	LOG_DBG("UID: %lld LEN: %d FLAGS: %08X", uid, data_length, create_flags);
-	if ((uid < PSA_KEY_ID_INFUSE_MIN) || (uid > PSA_KEY_ID_INFUSE_MAX)) {
-		return PSA_ERROR_INVALID_HANDLE;
+	*plaintext_len = 0;
+
+	rc = READ(fs, ID_PRE | uid, raw, sizeof(*raw));
+	if (rc == -ENOENT) {
+		return PSA_ERROR_DOES_NOT_EXIST;
 	}
-
-	if (data_length > MAX_PAYLOAD_SIZE) {
-		return PSA_ERROR_INSUFFICIENT_STORAGE;
+	if (rc < 0) {
+		return PSA_ERROR_HARDWARE_FAILURE;
 	}
+	/* Header, nonce and tag must be present (zero-length payloads are valid) */
+	if (rc < OVERHEAD) {
+		return PSA_ERROR_DATA_CORRUPT;
+	}
+	/* Payloads larger than this build supports cannot be decrypted into the buffers. NVS
+	 * reports the full stored length even when it only copies sizeof(*raw) bytes.
+	 */
+	if (raw->info.size > MAX_PAYLOAD_SIZE) {
+		LOG_WRN("UID %llx: stored size %u exceeds %u", (unsigned long long)uid,
+			raw->info.size, MAX_PAYLOAD_SIZE);
+		return PSA_ERROR_DATA_CORRUPT;
+	}
+	data_len = rc - OVERHEAD;
+	/* Sizes should match */
+	if (raw->info.size != data_len) {
+		return PSA_ERROR_DATA_CORRUPT;
+	}
+	/* Decrypt and authenticate the content (header is the additional data) */
+	status = psa_aead_decrypt(secure_storage_key_id, PSA_ALG_CHACHA20_POLY1305, raw->nonce,
+				  sizeof(raw->nonce), (uint8_t *)&raw->info, sizeof(raw->info),
+				  raw->data, data_len + CHACHA_TAG_SIZE, plaintext,
+				  MAX_PAYLOAD_SIZE, plaintext_len);
+	if ((status != PSA_SUCCESS) || (*plaintext_len != data_len)) {
+		mbedtls_platform_zeroize(plaintext, MAX_PAYLOAD_SIZE);
+		*plaintext_len = 0;
+		return PSA_ERROR_DATA_CORRUPT;
+	}
+	return PSA_SUCCESS;
+}
 
-	/* Check WRITE_ONCE flag */
-	rc = READ(fs, ID_PRE | uid, &info, sizeof(info));
-	if ((rc > 0) && (info.flags & PSA_STORAGE_FLAG_WRITE_ONCE)) {
-		LOG_ERR("Writing to WRITE_ONCE ID");
-		return PSA_ERROR_NOT_PERMITTED;
+static psa_status_t its_set(psa_storage_uid_t uid, uint32_t data_length, const void *p_data,
+			    psa_storage_create_flags_t create_flags)
+{
+	uint8_t existing[MAX_PAYLOAD_SIZE];
+	void *fs = kv_store_fs();
+	struct secure_storage_format data;
+	psa_status_t status;
+	size_t total_len, existing_len, out_len;
+	ssize_t rc;
+
+	/* Only overwrite entries that don't exist, are valid and mutable, or are corrupt */
+	status = load_entry(uid, &data, existing, &existing_len);
+	mbedtls_platform_zeroize(existing, sizeof(existing));
+	if (status == PSA_SUCCESS) {
+		if (data.info.flags & PSA_STORAGE_FLAG_WRITE_ONCE) {
+			LOG_ERR("Writing to WRITE_ONCE ID");
+			return PSA_ERROR_NOT_PERMITTED;
+		}
+	} else if (status == PSA_ERROR_DATA_CORRUPT) {
+		LOG_WRN("Overwriting corrupt UID %llx", (unsigned long long)uid);
+	} else if (status != PSA_ERROR_DOES_NOT_EXIST) {
+		return status;
 	}
 
 	/* Populate header and nonce */
@@ -84,10 +153,11 @@ psa_status_t psa_its_set(psa_storage_uid_t uid, uint32_t data_length, const void
 				  sizeof(data.nonce), (uint8_t *)&data.info, sizeof(data.info),
 				  p_data, data_length, data.data, sizeof(data.data), &out_len);
 	if (status != PSA_SUCCESS) {
+		mbedtls_platform_zeroize(&data, sizeof(data));
 		return PSA_ERROR_STORAGE_FAILURE;
 	}
 
-	/* Write data to NVS */
+	/* Write data to the KV store */
 	total_len = sizeof(data.info) + sizeof(data.nonce) + out_len;
 	rc = WRITE(fs, ID_PRE | uid, &data, total_len);
 
@@ -98,15 +168,35 @@ psa_status_t psa_its_set(psa_storage_uid_t uid, uint32_t data_length, const void
 	return rc == total_len ? PSA_SUCCESS : PSA_ERROR_HARDWARE_FAILURE;
 }
 
+psa_status_t psa_its_set(psa_storage_uid_t uid, uint32_t data_length, const void *p_data,
+			 psa_storage_create_flags_t create_flags)
+{
+	psa_status_t status;
+
+	LOG_DBG("UID: %lld LEN: %d FLAGS: %08X", uid, data_length, create_flags);
+	if ((uid < PSA_KEY_ID_INFUSE_MIN) || (uid > PSA_KEY_ID_INFUSE_MAX)) {
+		return PSA_ERROR_INVALID_HANDLE;
+	}
+	if (data_length > MAX_PAYLOAD_SIZE) {
+		return PSA_ERROR_INSUFFICIENT_STORAGE;
+	}
+	if ((data_length > 0) && (p_data == NULL)) {
+		return PSA_ERROR_INVALID_ARGUMENT;
+	}
+
+	k_mutex_lock(&its_write_lock, K_FOREVER);
+	status = its_set(uid, data_length, p_data, create_flags);
+	k_mutex_unlock(&its_write_lock);
+	return status;
+}
+
 psa_status_t psa_its_get(psa_storage_uid_t uid, uint32_t data_offset, uint32_t data_length,
 			 void *p_data, size_t *p_data_length)
 {
-	uint8_t decrypt_buf[CONFIG_INFUSE_SECURE_STORAGE_MAX_SIZE];
-	void *fs = kv_store_fs();
+	uint8_t decrypt_buf[MAX_PAYLOAD_SIZE];
 	struct secure_storage_format data;
-	psa_status_t status = PSA_SUCCESS;
-	size_t data_len, out_len;
-	ssize_t rc;
+	psa_status_t status;
+	size_t data_len;
 
 	*p_data_length = 0;
 
@@ -115,57 +205,28 @@ psa_status_t psa_its_get(psa_storage_uid_t uid, uint32_t data_offset, uint32_t d
 		return PSA_ERROR_INVALID_HANDLE;
 	}
 
-	if (data_length == 0) {
-		return PSA_SUCCESS;
-	}
-
-	/* Read data from NVS */
-	rc = READ(fs, ID_PRE | uid, &data, sizeof(data));
-	if (rc == -ENOENT) {
-		status = PSA_ERROR_DOES_NOT_EXIST;
-		goto cleanup;
-	}
-	if (rc < 0) {
-		status = PSA_ERROR_HARDWARE_FAILURE;
-		goto cleanup;
-	}
-	/* Ensure enough data */
-	if (rc <= OVERHEAD) {
-		status = PSA_ERROR_DATA_CORRUPT;
-		goto cleanup;
-	}
-	data_len = rc - OVERHEAD;
-	/* Sizes should match */
-	if (data.info.size != data_len) {
-		status = PSA_ERROR_DATA_CORRUPT;
-		goto cleanup;
-	}
-	/* All data lies outside valid memory */
-	if (data_offset >= data_len) {
-		status = PSA_ERROR_INSUFFICIENT_DATA;
-		goto cleanup;
-	}
-	/* Decrypt the content */
-	status = psa_aead_decrypt(secure_storage_key_id, PSA_ALG_CHACHA20_POLY1305, data.nonce,
-				  sizeof(data.nonce), (uint8_t *)&data.info, sizeof(data.info),
-				  data.data, data_len + CHACHA_TAG_SIZE, decrypt_buf,
-				  sizeof(decrypt_buf), &out_len);
+	/* Zero-length reads still validate the entry, which allows checking that it exists and
+	 * is intact without retrieving its data.
+	 */
+	status = load_entry(uid, &data, decrypt_buf, &data_len);
 	if (status != PSA_SUCCESS) {
-		status = PSA_ERROR_DATA_CORRUPT;
+		goto cleanup;
+	}
+	/* Offset beyond the end of the data */
+	if (data_offset > data_len) {
+		status = PSA_ERROR_INVALID_ARGUMENT;
 		goto cleanup;
 	}
 
-	/* Limit requested data to valid memory */
-	if ((data_offset + data_length) > out_len) {
-		data_length = out_len - data_offset;
+	/* Limit requested data to valid memory (no overflow, data_offset <= data_len) */
+	*p_data_length = MIN(data_length, data_len - data_offset);
+	if (*p_data_length > 0) {
+		memcpy(p_data, decrypt_buf + data_offset, *p_data_length);
 	}
-
-	memcpy(p_data, decrypt_buf + data_offset, data_length);
-	*p_data_length = data_length;
 
 cleanup:
 	/* Cleanup stack variables */
-	mbedtls_platform_zeroize(&decrypt_buf, sizeof(decrypt_buf));
+	mbedtls_platform_zeroize(decrypt_buf, sizeof(decrypt_buf));
 
 	/* Return result */
 	return status;
@@ -188,6 +249,10 @@ psa_status_t psa_its_get_info(psa_storage_uid_t uid, struct psa_storage_info_t *
 	} else if (rc < 0) {
 		return PSA_ERROR_HARDWARE_FAILURE;
 	}
+	/* Matches the validation in load_entry() */
+	if (p_info->size > MAX_PAYLOAD_SIZE) {
+		return PSA_ERROR_DATA_CORRUPT;
+	}
 	expected = (sizeof(*p_info) + CHACHA_NONCE_SIZE + p_info->size + CHACHA_TAG_SIZE);
 #ifdef CONFIG_KV_STORE_ZMS
 	/* ZMS has different return value semantics for reading less than the complete value */
@@ -202,34 +267,45 @@ psa_status_t psa_its_get_info(psa_storage_uid_t uid, struct psa_storage_info_t *
 	return PSA_SUCCESS;
 }
 
+static psa_status_t its_remove(psa_storage_uid_t uid)
+{
+	uint8_t existing[MAX_PAYLOAD_SIZE];
+	struct secure_storage_format data;
+	void *fs = kv_store_fs();
+	psa_status_t status;
+	size_t existing_len;
+
+	/* Only remove entries that are valid and mutable, or are corrupt */
+	status = load_entry(uid, &data, existing, &existing_len);
+	mbedtls_platform_zeroize(existing, sizeof(existing));
+	if (status == PSA_SUCCESS) {
+		if (data.info.flags & PSA_STORAGE_FLAG_WRITE_ONCE) {
+			LOG_ERR("Erasing WRITE_ONCE ID");
+			return PSA_ERROR_NOT_PERMITTED;
+		}
+	} else if (status == PSA_ERROR_DATA_CORRUPT) {
+		LOG_WRN("Removing corrupt UID %llx", (unsigned long long)uid);
+	} else {
+		return status;
+	}
+
+	/* Erase value */
+	return DELETE(fs, ID_PRE | uid) == 0 ? PSA_SUCCESS : PSA_ERROR_HARDWARE_FAILURE;
+}
+
 psa_status_t psa_its_remove(psa_storage_uid_t uid)
 {
-	struct psa_storage_info_t info;
-	void *fs = kv_store_fs();
-	ssize_t rc;
+	psa_status_t status;
 
 	LOG_DBG("UID: %lld", uid);
 	if ((uid < PSA_KEY_ID_INFUSE_MIN) || (uid > PSA_KEY_ID_INFUSE_MAX)) {
 		return PSA_ERROR_INVALID_HANDLE;
 	}
 
-	/* Read off header info */
-	rc = READ(fs, ID_PRE | uid, &info, sizeof(info));
-	if (rc == -ENOENT) {
-		return PSA_ERROR_DOES_NOT_EXIST;
-	} else if (rc < 0) {
-		return PSA_ERROR_HARDWARE_FAILURE;
-	}
-
-	/* Check WRITE_ONCE flag */
-	if (info.flags & PSA_STORAGE_FLAG_WRITE_ONCE) {
-		LOG_ERR("Erasing WRITE_ONCE ID");
-		return PSA_ERROR_NOT_PERMITTED;
-	}
-
-	/* Erase value */
-	rc = DELETE(fs, ID_PRE | uid);
-	return rc == 0 ? PSA_SUCCESS : PSA_ERROR_HARDWARE_FAILURE;
+	k_mutex_lock(&its_write_lock, K_FOREVER);
+	status = its_remove(uid);
+	k_mutex_unlock(&its_write_lock);
+	return status;
 }
 
 int secure_storage_init(void)

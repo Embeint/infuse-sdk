@@ -26,6 +26,7 @@
 #error Unknown KV store backend
 #endif
 
+#include <infuse/security.h>
 #include <infuse/fs/secure_storage.h>
 #include <infuse/fs/kv_store.h>
 #include <infuse/fs/kv_types.h>
@@ -201,10 +202,62 @@ ZTEST(secure_storage_its, test_read)
 	zassert_equal(sizeof(data_in) - 8, dlen);
 	zassert_mem_equal(data_in + 8, data_out, dlen);
 
-	/* Request after all valid data */
-	zassert_equal(PSA_ERROR_INSUFFICIENT_DATA,
-		      psa_its_get(key, 16, sizeof(data_in), data_out, &dlen));
+	/* Request at the end of the data */
+	zassert_equal(PSA_SUCCESS, psa_its_get(key, 16, sizeof(data_in), data_out, &dlen));
 	zassert_equal(0, dlen);
+
+	/* Request after all valid data */
+	zassert_equal(PSA_ERROR_INVALID_ARGUMENT,
+		      psa_its_get(key, 17, sizeof(data_in), data_out, &dlen));
+	zassert_equal(0, dlen);
+
+	/* Offset + length overflowing 32 bits is limited to the valid data */
+	zassert_equal(PSA_SUCCESS, psa_its_get(key, 8, UINT32_MAX, data_out, &dlen));
+	zassert_equal(sizeof(data_in) - 8, dlen);
+	zassert_mem_equal(data_in + 8, data_out, dlen);
+}
+
+ZTEST(secure_storage_its, test_zero_length_read)
+{
+	psa_storage_uid_t key = KV_KEY_SECURE_STORAGE_RESERVED;
+	void *fs = kv_store_fs();
+	uint8_t data_in[16] = {0};
+	uint8_t raw[64];
+	size_t dlen = 1;
+	ssize_t rc;
+
+	/* Zero-length reads report missing entries */
+	zassert_equal(PSA_ERROR_DOES_NOT_EXIST, psa_its_get(key, 0, 0, NULL, &dlen));
+	zassert_equal(0, dlen);
+
+	/* Zero-length reads succeed on valid entries */
+	zassert_equal(PSA_SUCCESS, psa_its_set(key, sizeof(data_in), data_in, 0x00));
+	zassert_equal(PSA_SUCCESS, psa_its_get(key, 0, 0, NULL, &dlen));
+	zassert_equal(0, dlen);
+
+	/* Zero-length reads report corrupt entries */
+	rc = READ(fs, ID_PRE | key, raw, sizeof(raw));
+	raw[rc - 1] ^= 0x01;
+	zassert_equal(rc, WRITE(fs, ID_PRE | key, raw, rc));
+	zassert_equal(PSA_ERROR_DATA_CORRUPT, psa_its_get(key, 0, 0, NULL, &dlen));
+}
+
+ZTEST(secure_storage_its, test_zero_length_entry)
+{
+	psa_storage_uid_t key = KV_KEY_SECURE_STORAGE_RESERVED;
+	struct psa_storage_info_t info;
+	uint8_t data_out[16];
+	size_t dlen;
+
+	zassert_equal(PSA_SUCCESS, psa_its_set(key, 0, NULL, 0x00));
+	zassert_equal(PSA_SUCCESS, psa_its_get_info(key, &info));
+	zassert_equal(0, info.size);
+	zassert_equal(PSA_SUCCESS, psa_its_get(key, 0, sizeof(data_out), data_out, &dlen));
+	zassert_equal(0, dlen);
+	zassert_equal(PSA_ERROR_INVALID_ARGUMENT,
+		      psa_its_get(key, 1, sizeof(data_out), data_out, &dlen));
+	zassert_equal(PSA_SUCCESS, psa_its_remove(key));
+	zassert_equal(PSA_ERROR_DOES_NOT_EXIST, psa_its_get_info(key, &info));
 }
 
 ZTEST(secure_storage_its, test_write_too_much)
@@ -307,6 +360,123 @@ ZTEST(secure_storage_its, test_malicious_corruption)
 	/* Data corruption should be detected */
 	zassert_equal(PSA_ERROR_DATA_CORRUPT,
 		      psa_its_get(key, 0, sizeof(data_out), &data_out, &dlen));
+}
+
+ZTEST(secure_storage_its, test_corrupt_write_once)
+{
+	psa_storage_uid_t key = KV_KEY_SECURE_STORAGE_RESERVED;
+	void *fs = kv_store_fs();
+	uint8_t data_in[16] = {0};
+	uint8_t data_out[16];
+	uint8_t raw[64];
+	size_t dlen;
+	ssize_t rc;
+
+	/* Corrupt WRITE_ONCE entries can be overwritten */
+	zassert_equal(PSA_SUCCESS,
+		      psa_its_set(key, sizeof(data_in), data_in, PSA_STORAGE_FLAG_WRITE_ONCE));
+	rc = READ(fs, ID_PRE | key, raw, sizeof(raw));
+	raw[rc - 1] ^= 0x01;
+	zassert_equal(rc, WRITE(fs, ID_PRE | key, raw, rc));
+	data_in[0] = 0xA5;
+	zassert_equal(PSA_SUCCESS, psa_its_set(key, sizeof(data_in), data_in, 0x00));
+	zassert_equal(PSA_SUCCESS, psa_its_get(key, 0, sizeof(data_out), data_out, &dlen));
+	zassert_mem_equal(data_in, data_out, sizeof(data_in));
+
+	/* WRITE_ONCE set in an unauthenticated header doesn't block removal */
+	rc = READ(fs, ID_PRE | key, raw, sizeof(raw));
+	((struct psa_storage_info_t *)raw)->flags |= PSA_STORAGE_FLAG_WRITE_ONCE;
+	zassert_equal(rc, WRITE(fs, ID_PRE | key, raw, rc));
+	zassert_equal(PSA_SUCCESS, psa_its_remove(key));
+	zassert_equal(PSA_ERROR_DOES_NOT_EXIST, psa_its_remove(key));
+}
+
+ZTEST(secure_storage_its, test_oversized_entry)
+{
+	psa_storage_uid_t key = KV_KEY_SECURE_STORAGE_RESERVED;
+	void *fs = kv_store_fs();
+	struct {
+		struct psa_storage_info_t info;
+		uint8_t nonce[12];
+		uint8_t data[CONFIG_INFUSE_SECURE_STORAGE_MAX_SIZE + 8];
+		uint8_t tag[16];
+	} __packed big = {0};
+	struct psa_storage_info_t info;
+	uint8_t data_out[16];
+	size_t dlen;
+
+	/* Consistent header for a payload larger than this build supports */
+	big.info.size = sizeof(big.data);
+	zassert_equal(sizeof(big), WRITE(fs, ID_PRE | key, &big, sizeof(big)));
+
+	zassert_equal(PSA_ERROR_DATA_CORRUPT, psa_its_get_info(key, &info));
+	zassert_equal(PSA_ERROR_DATA_CORRUPT,
+		      psa_its_get(key, 0, sizeof(data_out), data_out, &dlen));
+	zassert_equal(0, dlen);
+	/* Entry can still be replaced */
+	zassert_equal(PSA_SUCCESS, psa_its_set(key, sizeof(data_out), data_out, 0x00));
+}
+
+/* Records written by previous firmware: info header (AAD), nonce, ciphertext, tag */
+ZTEST(secure_storage_its, test_existing_record_format)
+{
+	psa_storage_uid_t key = KV_KEY_SECURE_STORAGE_RESERVED;
+	psa_storage_create_flags_t flags[] = {0x00, PSA_STORAGE_FLAG_WRITE_ONCE};
+	const char *const salt = "SS_SALT";
+	const char *const kinfo = "SECURE_STORAGE";
+	void *fs = kv_store_fs();
+	struct {
+		struct psa_storage_info_t info;
+		uint8_t nonce[12];
+		uint8_t data[24 + 16];
+	} rec;
+	struct psa_storage_info_t info;
+	uint8_t data_in[24];
+	uint8_t data_out[32];
+	psa_key_id_t key_id;
+	size_t olen, dlen;
+
+	for (int i = 0; i < sizeof(data_in); i++) {
+		data_in[i] = 0x40 + i;
+	}
+
+	/* Same derivation as secure_storage_init() */
+	key_id = infuse_security_derive_chacha_key(hardware_unique_key_id(), salt, strlen(salt),
+						   kinfo, strlen(kinfo), false);
+	zassert_not_equal(PSA_KEY_ID_NULL, key_id);
+
+	for (int i = 0; i < ARRAY_SIZE(flags); i++) {
+		kv_store_reset();
+
+		rec.info.flags = flags[i];
+		rec.info.size = sizeof(data_in);
+		sys_rand_get(rec.nonce, sizeof(rec.nonce));
+		zassert_equal(PSA_SUCCESS,
+			      psa_aead_encrypt(key_id, PSA_ALG_CHACHA20_POLY1305, rec.nonce,
+					       sizeof(rec.nonce), (uint8_t *)&rec.info,
+					       sizeof(rec.info), data_in, sizeof(data_in), rec.data,
+					       sizeof(rec.data), &olen));
+		zassert_equal(sizeof(rec.data), olen);
+		zassert_equal(sizeof(rec), WRITE(fs, ID_PRE | key, &rec, sizeof(rec)));
+
+		zassert_equal(PSA_SUCCESS, psa_its_get_info(key, &info));
+		zassert_equal(flags[i], info.flags);
+		zassert_equal(sizeof(data_in), info.size);
+		zassert_equal(PSA_SUCCESS, psa_its_get(key, 0, sizeof(data_out), data_out, &dlen));
+		zassert_equal(sizeof(data_in), dlen);
+		zassert_mem_equal(data_in, data_out, dlen);
+
+		if (flags[i] & PSA_STORAGE_FLAG_WRITE_ONCE) {
+			zassert_equal(PSA_ERROR_NOT_PERMITTED,
+				      psa_its_set(key, sizeof(data_in), data_in, 0x00));
+			zassert_equal(PSA_ERROR_NOT_PERMITTED, psa_its_remove(key));
+		} else {
+			zassert_equal(PSA_SUCCESS,
+				      psa_its_set(key, sizeof(data_in), data_in, 0x00));
+			zassert_equal(PSA_SUCCESS, psa_its_remove(key));
+		}
+	}
+	psa_destroy_key(key_id);
 }
 
 /* Direct calls to ITS API */
