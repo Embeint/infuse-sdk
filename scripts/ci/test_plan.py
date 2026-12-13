@@ -15,6 +15,12 @@ The selected roots are printed to stdout as twister arguments, one per line
 if no tests need to run. On a full run, the `--full-root` directories are
 printed instead.
 
+With `--subsets-file`, the number of twister subsets (CI jobs) to split the
+selected tests across is also written to that file: one subset per
+`--subset-size` test scenarios (weighted by the number of integration
+platforms), capped at `--max-subsets`. A full run always uses
+`--max-subsets`, an empty selection a single subset.
+
 Example (from the workspace root):
     infuse-sdk/scripts/ci/test_plan.py -c origin/main..HEAD \\
         --full-root infuse-sdk --full-root modules/nrfconnect/sdk-nrf
@@ -22,11 +28,13 @@ Example (from the workspace root):
 
 import argparse
 import fnmatch
+import math
 import os
 import pathlib
 import subprocess
 import sys
 
+import yaml
 from tag_map import SDK, TEST_ROOTS, TEST_YAMLS, TagMap, find_yamls, test_tags
 
 
@@ -76,6 +84,29 @@ def all_test_dirs():
     return {y.parent: test_tags(y)[1] for y in find_yamls()}
 
 
+def scenario_weight(test_dir):
+    """Number of test instances `twister --integration` runs for a test directory (approximate)."""
+    weight = 0
+    for name in TEST_YAMLS:
+        path = test_dir / name
+        if not path.is_file():
+            continue
+        data = yaml.safe_load(path.read_text()) or {}
+        common = data.get("common") or {}
+        for s in (data.get("tests") or {}).values():
+            platforms = (s or {}).get("integration_platforms", common.get("integration_platforms")) or []
+            if isinstance(platforms, str):
+                platforms = platforms.split()
+            weight += max(1, len(platforms))
+    return weight
+
+
+def write_subsets(args, count):
+    if args.subsets_file:
+        args.subsets_file.write_text(f"{count}\n")
+        log(f"Twister subsets: {count}")
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False
@@ -96,6 +127,9 @@ def main():
         default=SDK / "scripts/ci/twister_ignore.txt",
         help="Ignore pattern file",
     )
+    parser.add_argument("--subsets-file", type=pathlib.Path, help="Write the number of twister subsets to this file")
+    parser.add_argument("--max-subsets", type=int, default=4, help="Maximum number of twister subsets (default: 4)")
+    parser.add_argument("--subset-size", type=int, default=40, help="Test instances per twister subset (default: 40)")
     args = parser.parse_args()
 
     files = changed_files(args)
@@ -129,6 +163,7 @@ def main():
         roots = args.full_root or [os.path.relpath(SDK, cwd)]
         for r in roots:
             print(f"-T {r}")
+        write_subsets(args, args.max_subsets)
         return
 
     test_dirs = all_test_dirs()
@@ -140,6 +175,10 @@ def main():
     log(f"Selected {len(selected_dirs)}/{len(test_dirs)} test directories")
     for d in sorted(selected_dirs):
         print(f"-T {os.path.relpath(d, cwd)}")
+
+    weight = sum(scenario_weight(d) for d in selected_dirs)
+    log(f"Selected {weight} test instances")
+    write_subsets(args, min(args.max_subsets, max(1, math.ceil(weight / args.subset_size))))
 
 
 if __name__ == "__main__":

@@ -26,7 +26,64 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  plan:
+    name: Plan twister subsets
+    # Planning only needs the infuse-sdk history, keep the self-hosted runners free
+    runs-on: ubuntu-24.04
+    outputs:
+      subsets: ${{ steps.plan.outputs.subsets }}
+      test_roots: ${{ steps.plan.outputs.test_roots }}
+      unit_roots: ${{ steps.plan.outputs.unit_roots }}
+    env:
+      # Each job spends ~1 minute setting up, so small selections use fewer subsets
+      MAX_SUBSETS: 4
+      # Three-dot: changes since the merge base, so PRs behind main don't pick up main's changes
+      COMMIT_RANGE: ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: infuse-sdk
+          fetch-depth: 0
+          # Diffing file names only needs commits and trees
+          filter: 'blob:none'
+
+      - if: github.event_name == 'pull_request'
+        name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: 3.12
+
+      - if: github.event_name == 'pull_request'
+        name: Install Python packages
+        run: |
+          # Only PyYAML is needed, keep its pinned hashes
+          awk '/^pyyaml==/ {p=1} p {print} p && !/\\$/ {exit}' \
+            infuse-sdk/scripts/requirements-actions.txt > requirements-plan.txt
+          pip install -r requirements-plan.txt --require-hashes
+
+      - name: Select tests and subsets
+        id: plan
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            SUBSETS=${MAX_SUBSETS}
+          else
+            TEST_ROOTS=$(infuse-sdk/scripts/ci/test_plan.py -c ${COMMIT_RANGE} \
+              --full-root infuse-sdk --full-root modules/nrfconnect/sdk-nrf \
+              --max-subsets ${MAX_SUBSETS} --subsets-file subsets.txt)
+            SUBSETS=$(cat subsets.txt)
+            # sdk-nrf contains no unit tests
+            UNIT_ROOTS=$(echo "${TEST_ROOTS}" | { grep -vxF -- '-T modules/nrfconnect/sdk-nrf' || true; })
+            echo "test_roots=$(echo ${TEST_ROOTS})" >> $GITHUB_OUTPUT
+            echo "unit_roots=$(echo ${UNIT_ROOTS})" >> $GITHUB_OUTPUT
+          fi
+          echo "subsets=[$(seq -s, 1 ${SUBSETS})]" >> $GITHUB_OUTPUT
+
   twister-run:
+    needs: plan
     runs-on: self-hosted
     container:
       image: ghcr.io/zephyrproject-rtos/ci-repo-cache:v0.29.4.20260912
@@ -39,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        subset: [1, 2, 3, 4]
+        subset: ${{ fromJSON(needs.plan.outputs.subsets) }}
     env:
       PIP_CACHE_DIR: /github/pip-cache
       CCACHE_DIR: /github/ccache
@@ -51,8 +108,8 @@ jobs:
       EXTRA_BOARDS: ' --platform qemu_cortex_m3 --platform qemu_cortex_m0 '
       UNIT_TESTING: ' --platform unit_testing '
       PR_OPTIONS: ' --clobber-output --integration'
-      # Three-dot: changes since the merge base, so PRs behind main don't pick up main's changes
-      COMMIT_RANGE: ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}
+      TEST_ROOTS: ${{ needs.plan.outputs.test_roots }}
+      UNIT_ROOTS: ${{ needs.plan.outputs.unit_roots }}
       BASE_REF: ${{ github.base_ref }}
       ZEPHYR_TOOLCHAIN_VARIANT: zephyr
     steps:
@@ -91,16 +148,6 @@ jobs:
           cmake -S infuse-sdk/samples/algorithm/upside_down -B algorithm-build
           cmake --build algorithm-build
           rm -r algorithm-build
-
-      - if: github.event_name == 'pull_request'
-        name: Select tests from changed files
-        run: |
-          TEST_ROOTS=$(infuse-sdk/scripts/ci/test_plan.py -c ${COMMIT_RANGE} \
-            --full-root infuse-sdk --full-root modules/nrfconnect/sdk-nrf)
-          # sdk-nrf contains no unit tests
-          UNIT_ROOTS=$(echo "${TEST_ROOTS}" | { grep -vxF -- '-T modules/nrfconnect/sdk-nrf' || true; })
-          echo "UNIT_ROOTS=$(echo ${UNIT_ROOTS})" >> $GITHUB_ENV
-          echo "TEST_ROOTS=$(echo ${TEST_ROOTS})" >> $GITHUB_ENV
 
       - if: github.event_name == 'pull_request' && matrix.subset == 1
         name: Run Unit Tests with Twister (Pull Request)
