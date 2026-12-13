@@ -1,0 +1,22 @@
+common:
+  tags:
+    - net
+    - kv_store
+    - wifi
+    - hwsim
+  platform_allow:
+    - native_sim
+  integration_platforms:
+    - native_sim
+  timeout: 300
+tests:
+  net.conn_mgr.wifi_kv_store_hwsim:
+    extra_configs:
+      - CONFIG_CONN_MGR_WIFI_KV_STORE_PRECOMPUTE_PBKDF2=y
+      - CONFIG_CONN_MGR_WIFI_KV_STORE_CONNECT_CALLER_CONTEXT=y
+  net.conn_mgr.wifi_kv_store_hwsim.passphrase:
+    extra_configs:
+      - CONFIG_CONN_MGR_WIFI_KV_STORE_PRECOMPUTE_PBKDF2=n
+  net.conn_mgr.wifi_kv_store_hwsim.workqueue:
+    extra_configs:
+      - CONFIG_CONN_MGR_WIFI_KV_STORE_CONNECT_CALLER_CONTEXT=n
