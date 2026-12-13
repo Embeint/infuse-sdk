@@ -14,7 +14,7 @@ import yaml
 
 SDK = pathlib.Path(__file__).resolve().parents[2]
 TEST_ROOTS = ("apps", "samples", "tests")
-TEST_YAMLS = ("testcase.yaml", "sample.yaml")
+TEST_YAMLS = ("testcase.yaml", "tests.yaml", "sample.yaml")
 INCLUDE_ROOTS = ("include", "generated/include", "generated/include_always")
 
 
