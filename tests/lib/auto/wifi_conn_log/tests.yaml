@@ -1,0 +1,12 @@
+common:
+  tags:
+    - auto
+    - data_logger
+    - net
+    - tdf
+tests:
+  libraries.auto.wifi_conn_log:
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim

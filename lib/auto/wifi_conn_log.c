@@ -57,9 +57,22 @@ static void wifi_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t
 			if (!(log_flags & AUTO_WIFI_LOG_FAILURES)) {
 				return;
 			}
-			struct tdf_wifi_connection_failed tdf = {.reason = status->conn_status};
+			if (status->status_code || status->reason_code) {
+				struct tdf_wifi_connection_failed_detail detail = {
+					.status_code = status->status_code,
+					.reason_code = status->reason_code,
+				};
 
-			TDF_DATA_LOGGER_LOG(loggers, TDF_WIFI_CONNECTION_FAILED, epoch_time, &tdf);
+				TDF_DATA_LOGGER_LOG(loggers, TDF_WIFI_CONNECTION_FAILED_DETAIL,
+						    epoch_time, &detail);
+			} else {
+				struct tdf_wifi_connection_failed tdf = {
+					.reason = status->conn_status,
+				};
+
+				TDF_DATA_LOGGER_LOG(loggers, TDF_WIFI_CONNECTION_FAILED, epoch_time,
+						    &tdf);
+			}
 		}
 		break;
 	case NET_EVENT_WIFI_DISCONNECT_RESULT:
