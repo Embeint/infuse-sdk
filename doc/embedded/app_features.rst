@@ -22,7 +22,7 @@ any application.
   * :ref:`watchdog_api`: Watchdog integration wrapper
   * :ref:`infuse_workqueue`: Non time-critical workqueue
   * :ref:`zbus_api`: Common `zbus`_ channel definitions
-  * Post-deployment algorithm loading/updates (Coming soon)
+  * Post-deployment algorithm loading/updates
 
 .. toctree::
    :maxdepth: 1

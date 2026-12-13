@@ -16,7 +16,11 @@ Embedded
 
 Cloud
 *****
-Coming Soon!
+* `Infuse Cloud quickstarts`_ cover account setup, organisations, and API credentials.
+* `Infuse-IoT Cloud guides`_ cover device registration, provisioning, and verification.
 
 Tutorials
 =========
+
+.. _Infuse Cloud quickstarts: https://docs.infuse-cloud.io/docs/getting-started/quickstarts
+.. _Infuse-IoT Cloud guides: https://docs.infuse-cloud.io/guides/iot

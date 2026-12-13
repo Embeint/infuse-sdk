@@ -35,7 +35,7 @@ Application Features
   * Remote procedure call server + client
   * Binary diff application image upgrades
   * Extended `Trusted Firmware-M`_ support
-  * Post-deployment algorithm loading/updates (Coming soon)
+  * Post-deployment algorithm loading/updates
 
 Architecture
 ************
@@ -62,7 +62,8 @@ write custom scripts for local and cloud device interaction.
 Mobile Components
 =================
 
-Coming soon!
+The `Infuse-IoT-SmartPhone-Library`_ lets Android and iOS apps connect directly
+to Infuse-IoT devices. It is included with Infuse-IoT Pro and Enterprise.
 
 Supported System-On-Chips
 *************************
@@ -85,6 +86,7 @@ For a complete list of supported boards, see `builtin supported platforms`_.
 .. _Linux Foundation: https://www.linuxfoundation.org
 .. _REST API: https://api.infuse-iot.com/docs
 .. _Python Tools: https://github.com/Embeint/python-tools
+.. _Infuse-IoT-SmartPhone-Library: https://www.embeint.com/infuse/smartphone-library
 .. _nRF52: https://docs.nordicsemi.com/category/nrf-52-series
 .. _nRF53: https://docs.nordicsemi.com/category/nrf-53-series
 .. _nRF54L: https://docs.nordicsemi.com/category/nrf-54L-series

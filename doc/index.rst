@@ -72,7 +72,7 @@ next-generation real-time operating system managed by the `Linux Foundation`_.
   * Remote procedure call server + client
   * Extended `Trusted Firmware-M`_ support
   * Runtime reconfiguration
-  * Dynamic algorithm support (Coming soon)
+  * Dynamic algorithm support
 
 .. toctree::
    :maxdepth: 1
@@ -134,7 +134,8 @@ Getting started guides to get setup with the Infuse-IoT platform and tutorials u
 Mobile Components
 *****************
 
-Coming soon!
+The `Infuse-IoT-SmartPhone-Library`_ lets Android and iOS apps connect directly
+to Infuse-IoT devices. It is included with Infuse-IoT Pro and Enterprise.
 
 Supported System-On-Chips
 *************************
@@ -144,10 +145,10 @@ The Infuse-IoT SDK currently supports the following SoC series:
   * Nordic Semiconductor `nRF52`_
   * Nordic Semiconductor `nRF53`_
   * Nordic Semiconductor `nRF91`_
-  * Nordic Semiconductor `nRF54L`_ (Coming Soon)
+  * Nordic Semiconductor `nRF54L`_
   * Silicon Labs `EFR32MG24`_
   * ST Microelectronics `STM32L4x`_
-  * ST Microelectronics `STM32WBx5`_ (Coming Soon)
+  * ST Microelectronics `STM32U5x`_
 
 For a complete list of supported boards, see :ref:`snippet-infuse`.
 
@@ -156,6 +157,7 @@ For a complete list of supported boards, see :ref:`snippet-infuse`.
 .. _Linux Foundation: https://www.linuxfoundation.org
 .. _REST API: https://api.infuse-iot.com/docs
 .. _Python Tools: https://github.com/Embeint/python-tools
+.. _Infuse-IoT-SmartPhone-Library: https://www.embeint.com/infuse/smartphone-library
 .. _nRF52: https://docs.nordicsemi.com/category/nrf-52-series
 .. _nRF53: https://docs.nordicsemi.com/category/nrf-53-series
 .. _nRF54L: https://docs.nordicsemi.com/category/nrf-54L-series
