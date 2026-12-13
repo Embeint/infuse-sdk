@@ -63,12 +63,26 @@ static bool wpa_ready;
 static void wpa_supp_event_handler(struct net_mgmt_event_callback *cb, uint64_t mgmt_event,
 				   struct net_if *iface)
 {
+	/* With multiple interfaces (e.g. STA + AP), the supplicant raises READY only for
+	 * the first interface it manages, and NOT_READY only once all are removed. Track
+	 * whether our own interface is currently managed instead.
+	 */
 	switch (mgmt_event) {
 	case NET_EVENT_SUPPLICANT_READY:
-		LOG_DBG("WPA_SUPP_READY");
-		wpa_ready = true;
+	case NET_EVENT_SUPPLICANT_IFACE_ADDED:
+		if (iface == wifi_if) {
+			LOG_DBG("WPA_SUPP_READY");
+			wpa_ready = true;
+		}
+		break;
+	case NET_EVENT_SUPPLICANT_IFACE_REMOVING:
+		if (iface == wifi_if) {
+			LOG_DBG("WPA_SUPP_IFACE_REMOVING");
+			wpa_ready = false;
+		}
 		break;
 	case NET_EVENT_SUPPLICANT_NOT_READY:
+		/* Supplicant no longer running */
 		LOG_DBG("WPA_SUPP_NOT_READY");
 		wpa_ready = false;
 		break;
@@ -492,7 +506,9 @@ static void wifi_mgmt_init(struct conn_mgr_conn_binding *const binding)
 
 #ifdef CONFIG_WIFI_NM_WPA_SUPPLICANT
 	net_mgmt_init_event_callback(&wpa_supp_cb, wpa_supp_event_handler,
-				     NET_EVENT_SUPPLICANT_READY | NET_EVENT_SUPPLICANT_NOT_READY);
+				     NET_EVENT_SUPPLICANT_READY | NET_EVENT_SUPPLICANT_NOT_READY |
+					     NET_EVENT_SUPPLICANT_IFACE_ADDED |
+					     NET_EVENT_SUPPLICANT_IFACE_REMOVING);
 	net_mgmt_add_event_callback(&wpa_supp_cb);
 #endif /* CONFIG_WIFI_NM_WPA_SUPPLICANT */
 
