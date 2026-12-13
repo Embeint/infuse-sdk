@@ -698,6 +698,14 @@
             "fields": [
                 {"name": "network", "type": "struct tdf_struct_wifi_network_params", "description": "Network parameters"}
             ]
+        },
+        "73": {
+            "name": "WIFI_CONNECTION_FAILED_DETAIL",
+            "description": "IEEE 802.11 codes associated with a Wi-Fi connection failure",
+            "fields": [
+                {"name": "status_code", "type": "uint16_t", "description": "Authentication or association response status code, 0 if unavailable"},
+                {"name": "reason_code", "type": "uint16_t", "description": "Deauthentication or disassociation reason code, 0 if unavailable"}
+            ]
         }
     }
 }
