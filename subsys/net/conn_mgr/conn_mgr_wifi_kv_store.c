@@ -133,6 +133,12 @@ static void conn_create_worker(struct k_work *work)
 	}
 #endif /* CONFIG_WIFI_NM_WPA_SUPPLICANT */
 
+	/* This attempt uses the latest configuration, a pending change notification
+	 * would only tear the new connection down again. Cancelled before reading the
+	 * configuration so that later changes are still handled.
+	 */
+	k_work_cancel_delayable(&conn_config_changed);
+
 	/* Load connection parameters */
 	params.band = WIFI_FREQ_BAND_UNKNOWN;
 	params.channel = WIFI_CHANNEL_ANY;
