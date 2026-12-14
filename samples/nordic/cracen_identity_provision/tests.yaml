@@ -1,0 +1,19 @@
+sample:
+  description: CRACEN IKG identity provisioning image
+  name: CRACEN Identity Provisioning
+common:
+  tags:
+    - sample
+    - crypto
+  build_only: true
+tests:
+  sample.nordic.cracen_identity_provision:
+    platform_allow:
+      - nrf54l15dk/nrf54l05/cpuapp
+      - nrf54l15dk/nrf54l10/cpuapp
+      - nrf54l15dk/nrf54l15/cpuapp
+      - nrf54lm20dk/nrf54lm20a/cpuapp
+      - nrf54lm20dk/nrf54lm20b/cpuapp
+      - nrf54lv10dk/nrf54lv10a/cpuapp
+    integration_platforms:
+      - nrf54l15dk/nrf54l15/cpuapp

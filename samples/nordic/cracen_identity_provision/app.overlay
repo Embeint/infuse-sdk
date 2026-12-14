@@ -1,0 +1,10 @@
+/*
+ * Use all of the application RAM, so that RAM starts at 0x20000000 on every nRF54L SoC.
+ * Some SoCs reserve the start of RAM for the KMU push area, which this image does not use
+ * (the IKG seed is pushed directly to the CRACEN seed registers).
+ */
+/ {
+	chosen {
+		zephyr,sram = &cpuapp_sram;
+	};
+};
