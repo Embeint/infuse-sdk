@@ -21,6 +21,7 @@
 #include <infuse/rpc/commands/security_state.h>
 #include <infuse/epacket/packet.h>
 #include <infuse/epacket/interface/epacket_dummy.h>
+#include <infuse/crypto/identity_key.h>
 
 #include <psa/crypto.h>
 
@@ -67,6 +68,79 @@ static struct net_buf *expect_security_state_response(uint32_t request_id)
 	return rsp;
 }
 
+/* Whether the device is expected to respond with the identity key */
+static bool identity_key_expected(void)
+{
+#ifdef CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY
+	uint8_t public_key[IDENTITY_KEY_PUBLIC_KEY_SIZE];
+
+	return identity_key_public_key(public_key) == 0;
+#else
+	return false;
+#endif /* CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY */
+}
+
+#ifdef CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY
+
+static void identity_hash(struct rpc_security_state_response *response, const uint8_t challenge[16],
+			  const uint8_t hardware_id[16], uint8_t hash[IDENTITY_KEY_HASH_SIZE])
+{
+	psa_hash_operation_t operation = PSA_HASH_OPERATION_INIT;
+	uint8_t device_id[sizeof(uint64_t)];
+	size_t hash_len;
+
+	sys_put_le64(infuse_device_id(), device_id);
+	zassert_equal(PSA_SUCCESS, psa_hash_setup(&operation, PSA_ALG_SHA_256));
+	zassert_equal(PSA_SUCCESS,
+		      psa_hash_update(&operation, SECURITY_STATE_IDENTITY_SIGN_PREFIX,
+				      sizeof(SECURITY_STATE_IDENTITY_SIGN_PREFIX) - 1));
+	zassert_equal(PSA_SUCCESS, psa_hash_update(&operation, response->cloud_public_key, 69));
+	zassert_equal(PSA_SUCCESS, psa_hash_update(&operation, challenge, 16));
+	zassert_equal(PSA_SUCCESS, psa_hash_update(&operation, hardware_id, 16));
+	zassert_equal(PSA_SUCCESS, psa_hash_update(&operation, device_id, sizeof(device_id)));
+	zassert_equal(PSA_SUCCESS,
+		      psa_hash_finish(&operation, hash, IDENTITY_KEY_HASH_SIZE, &hash_len));
+}
+
+static void validate_identity_response(struct net_buf *rsp, const uint8_t challenge[16],
+				       const uint8_t hardware_id[16])
+{
+	psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
+	struct rpc_security_state_response *response = (void *)rsp->data;
+	struct security_state_response_identity_ecdsa_p256 *identity =
+		(void *)response->challenge_response;
+	uint8_t public_key[IDENTITY_KEY_PUBLIC_KEY_SIZE];
+	uint8_t hash[IDENTITY_KEY_HASH_SIZE];
+	psa_key_id_t key_id;
+
+	zassert_equal(CHALLENGE_RESPONSE_IDENTITY_ECDSA_P256, response->challenge_response_type);
+	zassert_equal(sizeof(*identity), rsp->len - sizeof(*response));
+
+	zassert_equal(0, identity_key_public_key(public_key));
+	psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_PUBLIC_KEY(PSA_ECC_FAMILY_SECP_R1));
+	psa_set_key_bits(&attr, 256);
+	psa_set_key_usage_flags(&attr, PSA_KEY_USAGE_VERIFY_HASH);
+	psa_set_key_algorithm(&attr, PSA_ALG_ECDSA(PSA_ALG_SHA_256));
+	zassert_equal(PSA_SUCCESS, psa_import_key(&attr, public_key, sizeof(public_key), &key_id));
+
+	/* Signature over the expected message is valid */
+	identity_hash(response, challenge, hardware_id, hash);
+	zassert_equal(PSA_SUCCESS,
+		      psa_verify_hash(key_id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), hash, sizeof(hash),
+				      identity->signature, sizeof(identity->signature)));
+
+	/* Signature does not validate a different response type (downgrade) */
+	response->challenge_response_type = CHALLENGE_RESPONSE_HARDWARE_ID;
+	identity_hash(response, challenge, hardware_id, hash);
+	zassert_equal(PSA_ERROR_INVALID_SIGNATURE,
+		      psa_verify_hash(key_id, PSA_ALG_ECDSA(PSA_ALG_SHA_256), hash, sizeof(hash),
+				      identity->signature, sizeof(identity->signature)));
+
+	zassert_equal(PSA_SUCCESS, psa_destroy_key(key_id));
+}
+
+#endif /* CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY */
+
 ZTEST(rpc_command_security_state, test_security_state)
 {
 	psa_key_id_t sign_key = infuse_security_device_sign_key();
@@ -92,6 +166,14 @@ ZTEST(rpc_command_security_state, test_security_state)
 	hwid_encrypted = (void *)response->challenge_response;
 
 	response_len = rsp->len - sizeof(*response);
+
+	if (identity_key_expected()) {
+#ifdef CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY
+		validate_identity_response(rsp, challenge, hw_id);
+#endif /* CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY */
+		net_buf_unref(rsp);
+		return;
+	}
 
 	/* Validate challenge response */
 	zassert_equal(CHALLENGE_RESPONSE_HARDWARE_ID, response->challenge_response_type);

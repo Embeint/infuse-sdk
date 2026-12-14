@@ -24,9 +24,15 @@ extern "C" {
  */
 
 enum {
+	/** @ref security_state_response_hw_id_encrypted */
 	CHALLENGE_RESPONSE_HARDWARE_ID = 0,
 	CHALLENGE_RESPONSE_NORDIC_IDENTITY,
+	/** @ref security_state_response_identity_ecdsa_p256 */
+	CHALLENGE_RESPONSE_IDENTITY_ECDSA_P256,
 };
+
+/** Domain separation prefix of the @ref CHALLENGE_RESPONSE_IDENTITY_ECDSA_P256 message */
+#define SECURITY_STATE_IDENTITY_SIGN_PREFIX "infuse-sec-state-identity-v1"
 
 /** @brief Hardware ID challenge response (plaintext) */
 struct security_state_response_hw_id {
@@ -49,6 +55,26 @@ struct security_state_response_hw_id_encrypted {
 		/** Authentication tag */
 		uint8_t tag[16];
 	} __packed ciphertext;
+} __packed;
+
+/**
+ * @brief Hardware identity key challenge response (ECDSA secp256r1)
+ *
+ * Signature by a secp256r1 identity key pair that is held by the hardware and whose public
+ * key was recorded when the device was provisioned (e.g. the CRACEN IKG identity key on the
+ * nRF54L series). The signature is over the SHA-256 hash of:
+ *   - @ref SECURITY_STATE_IDENTITY_SIGN_PREFIX (without the NULL terminator)
+ *   - Response fields from `cloud_public_key` to `challenge_response_type` (69 bytes)
+ *   - Challenge bytes from the request (16 bytes)
+ *   - Hardware ID from hwinfo, zero padded (16 bytes)
+ *   - Infuse-IoT device ID (8 bytes, little endian)
+ *
+ * The hardware ID is not transmitted, the verifier uses the value recorded when the
+ * identity public key was provisioned.
+ */
+struct security_state_response_identity_ecdsa_p256 {
+	/** ECDSA signature (r || s) */
+	uint8_t signature[64];
 } __packed;
 
 /**

@@ -8,3 +8,14 @@ config INFUSE_RPC_OPTION_KV_WRITE_APP_VALIDATE
 	help
 	  Application validation runs after the standard read-only checks
 	  and only if they pass.
+
+config INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY
+	bool "Prove identity in security_state with the hardware identity key"
+	depends on INFUSE_RPC_COMMAND_SECURITY_STATE
+	depends on CRYPTO_IDENTITY_KEY
+	help
+	  Respond to security_state with CHALLENGE_RESPONSE_IDENTITY_ECDSA_P256
+	  when a hardware identity key has been provisioned, instead of the
+	  encrypted hardware ID. Temporary option until the Infuse-IoT cloud
+	  validates this response type, after which the behaviour will be
+	  enabled unconditionally.

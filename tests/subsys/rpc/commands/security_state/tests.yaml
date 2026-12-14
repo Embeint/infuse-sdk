@@ -16,3 +16,20 @@ tests:
       - infuse
     integration_platforms:
       - mps2/an385
+      - nrf54l15dk/nrf54l15/cpuapp
+  rpc.commands.security_state.identity_key:
+    required_snippets:
+      - infuse
+    platform_allow:
+      - nrf54l15dk/nrf54l15/cpuapp
+      - nrf54lm20dk/nrf54lm20a/cpuapp
+      - xg24_dk2601b
+    integration_platforms:
+      - nrf54l15dk/nrf54l15/cpuapp
+      - xg24_dk2601b
+    extra_configs:
+      - CONFIG_INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY=y
+      # Verification of the identity key signature
+      - CONFIG_PSA_WANT_ALG_ECDSA=y
+      - CONFIG_PSA_WANT_ECC_SECP_R1_256=y
+      - CONFIG_PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY=y
