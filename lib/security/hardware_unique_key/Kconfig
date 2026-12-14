@@ -6,6 +6,7 @@ choice INFUSE_HUK_PROVIDER
 	default INFUSE_HUK_NORDIC_KMU_CC3XX
 	default INFUSE_HUK_NORDIC_KMU_CRACEN
 	default INFUSE_HUK_SILABS_SE
+	default INFUSE_HUK_STM32_DHUK
 	default INFUSE_HUK_HWID_HASH
 
 config INFUSE_HUK_TFM
@@ -34,6 +35,21 @@ config INFUSE_HUK_SILABS_SE
 	  Derive the Hardware Unique Key from the device generated TrustZone root
 	  key of the Secure Engine. The root key never leaves the Secure Engine.
 	  Requires Secure Engine firmware 2.2.0 or later.
+
+config INFUSE_HUK_STM32_DHUK
+	bool "STM32 SAES derived hardware unique key (DHUK)"
+	# Only the devices with hardware cryptography have SAES
+	depends on SOC_STM32U545XX || SOC_STM32U585XX || SOC_STM32U5A5XX || \
+		SOC_STM32U5A9XX || SOC_STM32U5G7XX || SOC_STM32U5G9XX
+	depends on !BUILD_WITH_TFM
+	help
+	  Derive the Hardware Unique Key from the derived hardware unique key
+	  (DHUK) of the SAES peripheral. The DHUK cannot be read by the CPU,
+	  but any code running on the device can use it.
+
+	  The DHUK depends on the TrustZone security state and privilege level,
+	  so moving the application to a different security state changes the
+	  Hardware Unique Key and makes existing secure storage unreadable.
 
 config INFUSE_HUK_HWID_HASH
 	bool "SHA-256 hash of unique hardware identifier (Least secure)"
