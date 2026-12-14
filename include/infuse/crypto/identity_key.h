@@ -7,7 +7,8 @@
  * SPDX-License-Identifier: FSL-1.1-ALv2
  *
  * An ECDSA secp256r1 key pair whose private key is held by the hardware and is never
- * accessible to the CPU. Backends select @kconfig{CONFIG_CRYPTO_IDENTITY_KEY}.
+ * accessible to the CPU. Backends select @kconfig{CONFIG_CRYPTO_IDENTITY_KEY}:
+ *   - @kconfig{CONFIG_CRYPTO_CRACEN_IKG}: CRACEN IKG identity key (nRF54L)
  */
 
 #ifndef INFUSE_SDK_INCLUDE_INFUSE_CRYPTO_IDENTITY_KEY_H_

@@ -1,0 +1,15 @@
+common:
+  tags: crypto
+  harness: ztest
+  timeout: 60
+tests:
+  # Skipped if the IKG seed has not been provisioned
+  libraries.crypto.identity_key.cracen_ikg:
+    platform_allow:
+      - nrf54l15dk/nrf54l15/cpuapp
+      - nrf54lm20dk/nrf54lm20a/cpuapp
+    integration_platforms:
+      - nrf54l15dk/nrf54l15/cpuapp
+    extra_configs:
+      - CONFIG_CRYPTO_CRACEN_IKG=y
+      - CONFIG_NRF_OBERON=y

@@ -15,6 +15,7 @@ config CRYPTO_CRACEN_IKG
 	depends on CRACEN_LIB_KMU
 	select NORDIC_CRACEN
 	select ENTROPY_GENERATOR
+	select CRYPTO_IDENTITY_KEY
 	help
 	  Access to the identity key pair derived by the CRACEN Isolated Key
 	  Generator from a seed stored in the KMU. The private key is never

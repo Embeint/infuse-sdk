@@ -1,3 +1,4 @@
 # Hardware identity key backends
 
 zephyr_library_named(infuse_identity_key)
+zephyr_library_sources_ifdef(CONFIG_CRYPTO_CRACEN_IKG identity_key_cracen_ikg.c)
