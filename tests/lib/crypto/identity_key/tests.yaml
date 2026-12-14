@@ -13,3 +13,10 @@ tests:
     extra_configs:
       - CONFIG_CRYPTO_CRACEN_IKG=y
       - CONFIG_NRF_OBERON=y
+  libraries.crypto.identity_key.silabs_se:
+    platform_allow:
+      - xg24_dk2601b
+    integration_platforms:
+      - xg24_dk2601b
+    extra_configs:
+      - CONFIG_CRYPTO_SILABS_SE_IDENTITY=y

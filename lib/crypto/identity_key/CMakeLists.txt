@@ -2,3 +2,4 @@
 
 zephyr_library_named(infuse_identity_key)
 zephyr_library_sources_ifdef(CONFIG_CRYPTO_CRACEN_IKG identity_key_cracen_ikg.c)
+zephyr_library_sources_ifdef(CONFIG_CRYPTO_SILABS_SE_IDENTITY identity_key_silabs_se.c)

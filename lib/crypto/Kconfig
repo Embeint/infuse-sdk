@@ -22,6 +22,19 @@ config CRYPTO_CRACEN_IKG
 	  accessible to the CPU. The seed uses the same KMU slots and metadata
 	  as the nRF Connect SDK.
 
+config CRYPTO_SILABS_SE_IDENTITY
+	bool "Silicon Labs Secure Engine attestation key as the identity key"
+	depends on SOC_FAMILY_SILABS_S2
+	depends on SILABS_SISDK_PSA_CRYPTO
+	depends on $(dt_nodelabel_enabled,se)
+	select CRYPTO_IDENTITY_KEY
+	help
+	  Use the factory generated application attestation key of the Secure
+	  Engine as the identity key. The private key is never accessible to
+	  the CPU, and the public key is certified by the device certificate.
+	  Only Secure Vault High devices have the key, other devices report
+	  that no identity key exists.
+
 config CRYPTO_ASCON
 	bool "ASCON lightweight cryptographic algorithms"
 	help
