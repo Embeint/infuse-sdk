@@ -16,3 +16,5 @@ tests:
       - infuse
     integration_platforms:
       - mps2/an385
+      - nrf54l15dk/nrf54l15/cpuapp
+      - xg24_dk2601b

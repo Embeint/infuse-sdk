@@ -278,7 +278,9 @@
                 {"name": "SECONDARY_NETWORK_KEY", "value": 1, "description": "Secondary network key"},
                 {"name": "SECONDARY_REMOTE_PUBLIC_KEY", "value": 2, "description": "Secondary remote public key"},
                 {"name": "DEVICE_PUBLIC_KEY", "value": 3, "description": "Root device public key"},
-                {"name": "CLOUD_PUBLIC_KEY", "value": 4, "description": "Cloud public key"}
+                {"name": "CLOUD_PUBLIC_KEY", "value": 4, "description": "Cloud public key"},
+                {"name": "IDENTITY_ECDSA_P256_X", "value": 5, "description": "Hardware identity public key (ECDSA P-256), X coordinate (big endian)"},
+                {"name": "IDENTITY_ECDSA_P256_Y", "value": 6, "description": "Hardware identity public key (ECDSA P-256), Y coordinate (big endian)"}
             ]
         },
         "rpc_enum_key_action": {

@@ -190,6 +190,10 @@ enum rpc_enum_key_id {
 	RPC_ENUM_KEY_ID_DEVICE_PUBLIC_KEY = 3,
 	/** Cloud public key */
 	RPC_ENUM_KEY_ID_CLOUD_PUBLIC_KEY = 4,
+	/** Hardware identity public key (ECDSA P-256), X coordinate (big endian) */
+	RPC_ENUM_KEY_ID_IDENTITY_ECDSA_P256_X = 5,
+	/** Hardware identity public key (ECDSA P-256), Y coordinate (big endian) */
+	RPC_ENUM_KEY_ID_IDENTITY_ECDSA_P256_Y = 6,
 };
 
 /** Infuse security key action */

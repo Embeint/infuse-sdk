@@ -12,4 +12,8 @@ config INFUSE_SILABS_DEFAULT_PM
 	def_bool y
 	imply PM
 
+# Hardware identity key for the security RPCs, on Secure Vault High devices
+configdefault CRYPTO_SILABS_SE_IDENTITY
+	default y if INFUSE_RPC_COMMAND_SECURITY_PUBLIC_KEYS
+
 endif # SOC_FAMILY_SILABS_S2
