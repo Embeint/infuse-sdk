@@ -39,10 +39,9 @@ config INFUSE_HUK_SILABS_SE
 
 config INFUSE_HUK_STM32_DHUK
 	bool "STM32 SAES derived hardware unique key (DHUK)"
-	# Only the devices with hardware cryptography have SAES
-	depends on SOC_STM32U545XX || SOC_STM32U585XX || SOC_STM32U5A5XX || \
-		SOC_STM32U5A9XX || SOC_STM32U5G7XX || SOC_STM32U5G9XX
+	depends on CRYPTO_STM32_HAS_SAES
 	depends on !BUILD_WITH_TFM
+	select CRYPTO_STM32_SAES_DHUK
 	help
 	  Derive the Hardware Unique Key from the derived hardware unique key
 	  (DHUK) of the SAES peripheral. The DHUK cannot be read by the CPU,

@@ -35,6 +35,19 @@ config CRYPTO_SILABS_SE_IDENTITY
 	  Only Secure Vault High devices have the key, other devices report
 	  that no identity key exists.
 
+config CRYPTO_STM32_HAS_SAES
+	# Only the STM32U5 devices with hardware cryptography have SAES
+	def_bool SOC_STM32U545XX || SOC_STM32U585XX || SOC_STM32U5A5XX || \
+		 SOC_STM32U5A9XX || SOC_STM32U5G7XX || SOC_STM32U5G9XX
+
+config CRYPTO_STM32_SAES_DHUK
+	bool
+	depends on CRYPTO_STM32_HAS_SAES
+	help
+	  Encryption with the derived hardware unique key (DHUK) of the STM32
+	  SAES peripheral, see <infuse/crypto/stm32_saes.h>. Selected by the
+	  users of the DHUK.
+
 config CRYPTO_ASCON
 	bool "ASCON lightweight cryptographic algorithms"
 	help
