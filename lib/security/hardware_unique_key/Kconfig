@@ -5,6 +5,7 @@ choice INFUSE_HUK_PROVIDER
 	default INFUSE_HUK_TFM
 	default INFUSE_HUK_NORDIC_KMU_CC3XX
 	default INFUSE_HUK_NORDIC_KMU_CRACEN
+	default INFUSE_HUK_SILABS_SE
 	default INFUSE_HUK_HWID_HASH
 
 config INFUSE_HUK_TFM
@@ -23,6 +24,16 @@ config INFUSE_HUK_NORDIC_KMU_CRACEN
 	depends on CRACEN_LIB_KMU
 	depends on !RISCV_CORE_NORDIC_VPR
 	depends on !BUILD_WITH_TFM
+
+config INFUSE_HUK_SILABS_SE
+	bool "Silicon Labs Secure Engine TrustZone root key"
+	depends on SOC_FAMILY_SILABS_S2
+	depends on SILABS_SISDK_PSA_CRYPTO
+	depends on $(dt_nodelabel_enabled,se)
+	help
+	  Derive the Hardware Unique Key from the device generated TrustZone root
+	  key of the Secure Engine. The root key never leaves the Secure Engine.
+	  Requires Secure Engine firmware 2.2.0 or later.
 
 config INFUSE_HUK_HWID_HASH
 	bool "SHA-256 hash of unique hardware identifier (Least secure)"
