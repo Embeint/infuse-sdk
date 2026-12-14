@@ -12,6 +12,8 @@ config PSA_CRYPTO_DRIVER_OBERON
 config TF_PSA_CRYPTO_NRF_ACCELERATOR
 	bool "PSA crypto acceleration on Nordic devices"
 	depends on NRF_OBERON
+	# Driver for the Mbed TLS PSA core, not required for direct Oberon usage
+	depends on MBEDTLS_PSA_CRYPTO_C
 	default y
 	help
 	  Accelerate PSA crypto operations through the Oberon library and, where
