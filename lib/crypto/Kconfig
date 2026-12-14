@@ -1,5 +1,11 @@
 # Crypto library configuration
 
+config CRYPTO_IDENTITY_KEY
+	bool
+	help
+	  A hardware identity key backend is enabled, see
+	  <infuse/crypto/identity_key.h>.
+
 config CRYPTO_CRACEN_IKG
 	bool "Nordic CRACEN Isolated Key Generator (IKG)"
 	depends on SOC_SERIES_NRF54L
