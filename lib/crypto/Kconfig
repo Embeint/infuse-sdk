@@ -1,5 +1,20 @@
 # Crypto library configuration
 
+config CRYPTO_CRACEN_IKG
+	bool "Nordic CRACEN Isolated Key Generator (IKG)"
+	depends on SOC_SERIES_NRF54L
+	depends on !RISCV_CORE_NORDIC_VPR
+	depends on !BUILD_WITH_TFM
+	depends on DT_HAS_NORDIC_NRF_CRACEN_ENABLED
+	depends on CRACEN_LIB_KMU
+	select NORDIC_CRACEN
+	select ENTROPY_GENERATOR
+	help
+	  Access to the identity key pair derived by the CRACEN Isolated Key
+	  Generator from a seed stored in the KMU. The private key is never
+	  accessible to the CPU. The seed uses the same KMU slots and metadata
+	  as the nRF Connect SDK.
+
 config CRYPTO_ASCON
 	bool "ASCON lightweight cryptographic algorithms"
 	help
