@@ -6,6 +6,9 @@
  * SPDX-License-Identifier: FSL-1.1-ALv2
  */
 
+/* Must be first, declares memset_s() */
+#include <infuse/util/memset_s.h>
+
 #include <zephyr/devicetree.h>
 #include <zephyr/random/random.h>
 
@@ -52,32 +55,35 @@ int hardware_unique_key_init(void)
 			/* Cryptographically secure random data */
 			rc = sys_csrand_get(kmu_src_info.value, sizeof(kmu_src_info.value));
 			if (rc != 0) {
-				return rc;
+				goto cleanup;
 			}
 			/* Pushed to a continuous memory region */
 			kmu_src_info.dest = (uintptr_t)kmu_push_area + (16 * i);
 			/* Push the HUK to the KMU */
 			rc = lib_kmu_provision_slot(i, &kmu_src_info);
 			if (rc != LIB_KMU_SUCCESS) {
-				return -EIO;
+				rc = -EIO;
+				goto cleanup;
 			}
 		}
 	}
 
 	/* Push key data to kmu_push_area */
-	rc = lib_kmu_push_slot(0);
-	if (rc != LIB_KMU_SUCCESS) {
-		return -EIO;
-	}
-	rc = lib_kmu_push_slot(1);
-	if (rc != LIB_KMU_SUCCESS) {
-		return -EIO;
+	if ((lib_kmu_push_slot(0) != LIB_KMU_SUCCESS) ||
+	    (lib_kmu_push_slot(1) != LIB_KMU_SUCCESS)) {
+		rc = -EIO;
+		goto cleanup;
 	}
 
 	/* Import the key into PSA */
 	status = psa_import_key(&key_attributes, kmu_push_area, 32, &huk_key_id);
-	memset(kmu_push_area, 0x00, KMU_PUSH_AREA_SIZE);
-	return status == PSA_SUCCESS ? 0 : -EINVAL;
+	rc = status == PSA_SUCCESS ? 0 : -EINVAL;
+
+cleanup:
+	/* Remove key material from RAM, including any partial push or generation */
+	memset_s(kmu_push_area, KMU_PUSH_AREA_SIZE, 0x00, KMU_PUSH_AREA_SIZE);
+	memset_s(&kmu_src_info, sizeof(kmu_src_info), 0x00, sizeof(kmu_src_info));
+	return rc;
 }
 
 psa_key_id_t hardware_unique_key_id(void)
