@@ -46,7 +46,7 @@ manifest:
       path: bootloader/mcuboot
     - name: sdk-nrf
       path: modules/nrfconnect/sdk-nrf
-      revision: 914796995cd4a392f852a85535e466e1f54822ef
+      revision: 2b4464bdc36fc91f4aeadc74ca82aece86e6c653
       import: true
     - name: memfault-firmware-sdk
       path: modules/lib/memfault
