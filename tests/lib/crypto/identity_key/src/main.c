@@ -52,7 +52,7 @@ static void identity_public_key(uint8_t public_key[IDENTITY_KEY_PUBLIC_KEY_SIZE]
 	if (rc == -ENOENT) {
 		ztest_test_skip();
 	}
-	zassert_equal(0, rc);
+	zassert_equal(0, rc, "Unexpected rc %d", rc);
 }
 
 ZTEST(identity_key, test_public_key)

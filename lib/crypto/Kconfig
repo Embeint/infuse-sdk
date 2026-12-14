@@ -48,6 +48,31 @@ config CRYPTO_STM32_SAES_DHUK
 	  SAES peripheral, see <infuse/crypto/stm32_saes.h>. Selected by the
 	  users of the DHUK.
 
+config CRYPTO_STM32_DHUK_IDENTITY
+	bool "STM32 identity key derived from the DHUK"
+	depends on SOC_SERIES_STM32U5X
+	depends on PSA_CRYPTO
+	depends on !BUILD_WITH_TFM
+	select CRYPTO_IDENTITY_KEY
+	select CRYPTO_STM32_SAES_DHUK if CRYPTO_STM32_HAS_SAES
+	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_BASIC
+	select PSA_WANT_KEY_TYPE_ECC_KEY_PAIR_IMPORT
+	select PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY
+	select PSA_WANT_ALG_ECDSA
+	select PSA_WANT_ECC_SECP_R1_256
+	help
+	  Derive the identity key from the derived hardware unique key (DHUK)
+	  of the SAES peripheral, and sign with it in software. The DHUK is
+	  unique to each device and cannot be read by the CPU, but the derived
+	  private key is held in RAM while in use, and any code running on the
+	  device can derive it, as can a debugger unless RDP is at level 2.
+	  The key is unchanged by an RDP regression. The DHUK depends on the
+	  TrustZone security and privilege state, so changing either changes
+	  the identity key. Only devices with the SAES peripheral have the
+	  key, other devices report that no identity key exists. Unavailable
+	  in TF-M builds, where the SAES peripheral belongs to the secure
+	  image.
+
 config CRYPTO_ASCON
 	bool "ASCON lightweight cryptographic algorithms"
 	help

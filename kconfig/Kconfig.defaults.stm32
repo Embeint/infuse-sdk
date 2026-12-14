@@ -10,4 +10,8 @@ configdefault FLASH_EX_OP_ENABLED
 configdefault FLASH_STM32_READOUT_PROTECTION
 	default y if INFUSE_COMMON_BOOT_DEBUG_PORT_DISABLE
 
+# Hardware identity key for the security RPCs, on STM32U5 devices with SAES
+configdefault CRYPTO_STM32_DHUK_IDENTITY
+	default y if INFUSE_RPC_COMMAND_SECURITY_PUBLIC_KEYS && CRYPTO_STM32_HAS_SAES
+
 endif # SOC_FAMILY_STM32

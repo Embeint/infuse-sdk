@@ -20,3 +20,10 @@ tests:
       - xg24_dk2601b
     extra_configs:
       - CONFIG_CRYPTO_SILABS_SE_IDENTITY=y
+  libraries.crypto.identity_key.stm32_dhuk:
+    platform_allow:
+      - b_u585i_iot02a
+    integration_platforms:
+      - b_u585i_iot02a
+    extra_configs:
+      - CONFIG_CRYPTO_STM32_DHUK_IDENTITY=y

@@ -6,11 +6,13 @@
  *
  * SPDX-License-Identifier: FSL-1.1-ALv2
  *
- * An ECDSA secp256r1 key pair whose private key is held by the hardware and is never
- * accessible to the CPU. Backends select @kconfig{CONFIG_CRYPTO_IDENTITY_KEY}:
+ * An ECDSA secp256r1 key pair bound to the device hardware. Unless noted otherwise, the private
+ * key is never accessible to the CPU. Backends select @kconfig{CONFIG_CRYPTO_IDENTITY_KEY}:
  *   - @kconfig{CONFIG_CRYPTO_CRACEN_IKG}: CRACEN IKG identity key (nRF54L)
  *   - @kconfig{CONFIG_CRYPTO_SILABS_SE_IDENTITY}: Secure Engine application attestation key
  *     (Silicon Labs Series 2, Secure Vault High)
+ *   - @kconfig{CONFIG_CRYPTO_STM32_DHUK_IDENTITY}: Derived from the SAES DHUK (STM32U5). The
+ *     private key is held in RAM while in use.
  */
 
 #ifndef INFUSE_SDK_INCLUDE_INFUSE_CRYPTO_IDENTITY_KEY_H_
