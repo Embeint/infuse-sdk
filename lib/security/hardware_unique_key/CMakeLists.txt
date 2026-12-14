@@ -3,4 +3,5 @@
 infuse_sources_ifdef(CONFIG_INFUSE_HUK_TFM huk_tfm.c)
 infuse_sources_ifdef(CONFIG_INFUSE_HUK_NORDIC_KMU_CC3XX huk_nrf_kmu_cc3xx.c)
 infuse_sources_ifdef(CONFIG_INFUSE_HUK_NORDIC_KMU_CRACEN huk_nrf_kmu_cracen.c)
+infuse_sources_ifdef(CONFIG_INFUSE_HUK_SILABS_SE huk_silabs_se.c)
 infuse_sources_ifdef(CONFIG_INFUSE_HUK_HWID_HASH huk_hwid_hash.c)
