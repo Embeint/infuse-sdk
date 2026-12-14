@@ -570,6 +570,14 @@
                 {"name": "data_num", "type": "uint8_t", "description": "Opaque data"},
                 {"name": "data", "type": "uint8_t", "num": 0, "description": "Opaque data"}
             ]
+        },
+        "30010": {
+            "name": "HARDWARE_UNIQUE_KEY_RESERVED",
+            "description": "Fallback hardware unique key, for SoCs without a hardware key source (do not enable)",
+            "depends_on": "!INFUSE_SDK",
+            "fields": [
+                {"name": "key", "type": "uint8_t", "num": 32, "description": "Key material"}
+            ]
         }
     }
 }

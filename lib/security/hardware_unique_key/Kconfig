@@ -7,6 +7,7 @@ choice INFUSE_HUK_PROVIDER
 	default INFUSE_HUK_NORDIC_KMU_CRACEN
 	default INFUSE_HUK_SILABS_SE
 	default INFUSE_HUK_STM32_DHUK
+	default INFUSE_HUK_KV_STORE
 	default INFUSE_HUK_HWID_HASH
 
 config INFUSE_HUK_TFM
@@ -50,6 +51,18 @@ config INFUSE_HUK_STM32_DHUK
 	  The DHUK depends on the TrustZone security state and privilege level,
 	  so moving the application to a different security state changes the
 	  Hardware Unique Key and makes existing secure storage unreadable.
+
+config INFUSE_HUK_KV_STORE
+	bool "Random key stored in the KV store"
+	depends on KV_STORE_NVS || KV_STORE_ZMS
+	help
+	  Generate a random Hardware Unique Key on first boot and store it in
+	  the KV store. The key is stored in plaintext, so it is only protected
+	  by the flash readout protection of the device, but it cannot be
+	  computed from public information like the hardware identifier.
+
+	  Resetting the KV store generates a new key, along with erasing the
+	  secure storage entries that depend on it.
 
 config INFUSE_HUK_HWID_HASH
 	bool "SHA-256 hash of unique hardware identifier (Least secure)"
