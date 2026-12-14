@@ -59,6 +59,7 @@ enum sign_alg {
 	SHA3_512,
 	HMAC_SHA256,
 	CMAC,
+	POLY1305,
 	ECDSA_SHA256,
 	NUM_SIGN_ALGORITHMS,
 };
@@ -75,6 +76,7 @@ const char *const sign_algorithm_names[] = {
 	[HMAC_SHA256] = "HMAC-SHA256",
 	[ECDSA_SHA256] = "ECDSA-SHA256",
 	[CMAC] = "CMAC",
+	[POLY1305] = "ChaCha20-Poly1305 (AD only)",
 };
 
 uint64_t encrypt_cycles[NUM_ALGORITHMS][ARRAY_SIZE(plaintext_lengths)][REPEATS] = {0};
@@ -360,6 +362,22 @@ int main(void)
 				LOG_INF("psa_mac_compute failed! (Error: %d)", status);
 			}
 			sign_cycles[CMAC][i][r] = timing_cycles_get(&start_time, &end_time);
+		}
+		for (int r = 0; r < REPEATS; r++) {
+			size_t slen;
+
+			/* Poly1305 MAC keyed by ChaCha20: authenticate the message as associated
+			 * data with an empty plaintext, producing only the 16 byte tag.
+			 */
+			start_time = timing_counter_get();
+			status = psa_aead_encrypt(chacha_key_id, PSA_ALG_CHACHA20_POLY1305, nonce,
+						  12, plaintext, plaintext_lengths[i], NULL, 0,
+						  signature, sizeof(signature), &slen);
+			end_time = timing_counter_get();
+			if (status != PSA_SUCCESS) {
+				LOG_INF("psa_aead_encrypt (MAC) failed! (Error: %d)", status);
+			}
+			sign_cycles[POLY1305][i][r] = timing_cycles_get(&start_time, &end_time);
 		}
 #ifdef CONFIG_PSA_WANT_ALG_ECDSA
 		/* ECDSA takes a very long time, only run once */
