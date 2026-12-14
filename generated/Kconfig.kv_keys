@@ -307,4 +307,10 @@ config KV_STORE_KEY_SECURE_STORAGE_RESERVED_RANGE
 	range 1 10
 	default 1
 
+config KV_STORE_KEY_HARDWARE_UNIQUE_KEY_RESERVED
+	bool "Enable KV key HARDWARE_UNIQUE_KEY_RESERVED"
+	depends on !INFUSE_SDK
+	help
+	  Fallback hardware unique key, for SoCs without a hardware key source (do not enable)
+
 endif # KV_STORE

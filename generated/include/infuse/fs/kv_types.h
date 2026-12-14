@@ -646,6 +646,12 @@ struct kv_secure_storage_reserved {
 	} __packed
 /* clang-format on */
 
+/** Fallback hardware unique key, for SoCs without a hardware key source (do not enable) */
+struct kv_hardware_unique_key_reserved {
+	/** Key material */
+	uint8_t key[32];
+} __packed;
+
 /** Infuse-IoT builtin KV definitions */
 enum kv_builtin_id {
 	/** Number of times device has rebooted */
@@ -764,6 +770,8 @@ enum kv_builtin_id {
 #endif
 	/** Maximum number of KV_KEY_SECURE_STORAGE_RESERVED slots that can be enabled */
 	KV_KEY_SECURE_STORAGE_RESERVED_MAX = 30009,
+	/** Fallback hardware unique key, for SoCs without a hardware key source (do not enable) */
+	KV_KEY_HARDWARE_UNIQUE_KEY_RESERVED = 30010,
 	/** End of builtin KV range */
 	KV_KEY_BUILTIN_END = 32768,
 };
@@ -803,6 +811,7 @@ enum kv_builtin_size {
 	_KV_KEY_ALG_MOVEMENT_THRESHOLD_ARGS_V2_SIZE =
 		sizeof(struct kv_alg_movement_threshold_args_v2),
 	_KV_KEY_TASK_SCHEDULES_DEFAULT_ID_SIZE = sizeof(struct kv_task_schedules_default_id),
+	_KV_KEY_HARDWARE_UNIQUE_KEY_RESERVED_SIZE = sizeof(struct kv_hardware_unique_key_reserved),
 };
 
 /* clang-format off */
@@ -854,6 +863,7 @@ enum kv_builtin_size {
 #define _KV_KEY_TASK_SCHEDULES_DEFAULT_ID_TYPE struct kv_task_schedules_default_id
 #define _KV_KEY_TASK_SCHEDULES_TYPE struct kv_task_schedules
 #define _KV_KEY_SECURE_STORAGE_RESERVED_TYPE struct kv_secure_storage_reserved
+#define _KV_KEY_HARDWARE_UNIQUE_KEY_RESERVED_TYPE struct kv_hardware_unique_key_reserved
 /* clang-format on */
 
 /* clang-format off */
@@ -1308,6 +1318,13 @@ static struct key_value_slot_definition _KV_SLOTS_ARRAY_DEFINE[] = {
 		.flags = 0,
 	},
 #endif /* CONFIG_KV_STORE_KEY_SECURE_STORAGE_RESERVED */
+#ifdef CONFIG_KV_STORE_KEY_HARDWARE_UNIQUE_KEY_RESERVED
+	{
+		.key = KV_KEY_HARDWARE_UNIQUE_KEY_RESERVED,
+		.range = 1,
+		.flags = 0,
+	},
+#endif /* CONFIG_KV_STORE_KEY_HARDWARE_UNIQUE_KEY_RESERVED */
 };
 #endif /* _KV_SLOTS_ARRAY_DEFINE */
 
