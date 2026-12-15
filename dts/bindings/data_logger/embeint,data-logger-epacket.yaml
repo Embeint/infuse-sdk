@@ -13,3 +13,9 @@ properties:
     required: true
     description: |
       ePacket instance to log data to.
+  device-auth:
+    type: boolean
+    description: |
+      Send logged data with device authentication instead of network
+      authentication. Device authenticated packets can only be read by the
+      cloud, but do not carry a network signature.

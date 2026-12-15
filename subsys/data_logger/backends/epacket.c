@@ -19,9 +19,11 @@
 struct dl_epacket_config {
 	struct data_logger_common_config common;
 	const struct device *backend;
-	/* Overhead of a network key encrypted packet on the interface */
+	/* Overhead of a packet on the interface, including any network signature */
 	uint16_t interface_overhead;
-	/* Network signature size on the interface */
+	/* Authentication of sent packets */
+	enum epacket_auth auth;
+	/* Network signature size on sent packets */
 	uint8_t signature_size;
 };
 struct dl_epacket_data {
@@ -43,14 +45,13 @@ static int logger_epacket_write(const struct device *dev, uint32_t phy_block,
 	const struct dl_epacket_config *config = dev->config;
 	struct dl_epacket_data *data = dev->data;
 	struct net_buf *buf =
-		epacket_alloc_tx_for_interface(config->backend, EPACKET_AUTH_NETWORK, K_FOREVER);
+		epacket_alloc_tx_for_interface(config->backend, config->auth, K_FOREVER);
 
 	if (net_buf_tailroom(buf) < mem_len) {
 		net_buf_unref(buf);
 		return -ENOSPC;
 	}
-	epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, data->flags, data_type,
-				EPACKET_ADDR_ALL);
+	epacket_set_tx_metadata(buf, config->auth, data->flags, data_type, EPACKET_ADDR_ALL);
 	net_buf_add_mem(buf, mem, mem_len);
 	epacket_queue(config->backend, buf);
 	return 0;
@@ -98,6 +99,12 @@ const struct data_logger_api data_logger_epacket_api = {
 	.write = logger_epacket_write,
 };
 
+/* Network signature size on packets sent by the logger */
+#define DL_SIGNATURE_SIZE(inst)                                                                    \
+	(DT_INST_PROP(inst, device_auth)                                                           \
+		 ? 0                                                                               \
+		 : EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_INST_PROP(inst, epacket)))
+
 #define DATA_LOGGER_DEFINE(inst)                                                                   \
 	COMMON_CONFIG_PRE(inst);                                                                   \
 	static struct dl_epacket_config config##inst = {                                           \
@@ -105,9 +112,10 @@ const struct data_logger_api data_logger_epacket_api = {
 		.backend = DEVICE_DT_GET(DT_INST_PROP(inst, epacket)),                             \
 		.interface_overhead =                                                              \
 			EPACKET_INTERFACE_PACKET_OVERHEAD(DT_INST_PROP(inst, epacket)) +           \
-			EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_INST_PROP(inst, epacket)),     \
-		.signature_size =                                                                  \
-			EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_INST_PROP(inst, epacket)),     \
+			DL_SIGNATURE_SIZE(inst),                                                   \
+		.auth = DT_INST_PROP(inst, device_auth) ? EPACKET_AUTH_DEVICE                      \
+							: EPACKET_AUTH_NETWORK,                    \
+		.signature_size = DL_SIGNATURE_SIZE(inst),                                         \
 	};                                                                                         \
 	static struct dl_epacket_data data##inst;                                                  \
 	DEVICE_DT_INST_DEFINE(inst, logger_epacket_init, NULL, &data##inst, &config##inst,         \
