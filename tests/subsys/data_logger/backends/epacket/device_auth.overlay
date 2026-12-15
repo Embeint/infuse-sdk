@@ -1,0 +1,3 @@
+&data_logger_epacket {
+	device-auth;
+};

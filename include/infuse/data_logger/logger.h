@@ -131,12 +131,14 @@ struct data_logger_cb {
  * @returns Maximum size of a block on the logger
  */
 #define DATA_LOGGER_MAX_SIZE(node_id)                                                              \
-	COND_CASE_1(_DL_IS_FLASH_MAP(node_id), (DT_PROP(node_id, block_size)),                     \
-		    _DL_IS_EPACKET(node_id),                                                       \
-		    (EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_PROP(node_id, epacket))),            \
-		    _DL_IS_EXFAT(node_id), (512), _DL_IS_DISK_ACCESS(node_id),                     \
-		    (CONFIG_DATA_LOGGER_DISK_ACCESS_MAX_SECTOR_SIZE), _DL_IS_SHIM(node_id), (512), \
-		    ())
+	COND_CASE_1(                                                                               \
+		_DL_IS_FLASH_MAP(node_id), (DT_PROP(node_id, block_size)),                         \
+		_DL_IS_EPACKET(node_id),                                                           \
+		((DT_PROP(node_id, device_auth)                                                    \
+			  ? EPACKET_INTERFACE_MAX_PAYLOAD(DT_PROP(node_id, epacket))               \
+			  : EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_PROP(node_id, epacket)))),    \
+		_DL_IS_EXFAT(node_id), (512), _DL_IS_DISK_ACCESS(node_id),                         \
+		(CONFIG_DATA_LOGGER_DISK_ACCESS_MAX_SECTOR_SIZE), _DL_IS_SHIM(node_id), (512), ())
 
 /**
  * @brief Get the current data logger state

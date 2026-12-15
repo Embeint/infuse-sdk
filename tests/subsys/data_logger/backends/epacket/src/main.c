@@ -20,6 +20,19 @@
 
 int logger_epacket_init(const struct device *dev);
 
+#define LOGGER_NODE DT_NODELABEL(data_logger_epacket)
+#define DUMMY_NODE  DT_NODELABEL(epacket_dummy)
+
+/* Authentication the logger sends packets with */
+#define EXPECTED_AUTH                                                                              \
+	(DT_PROP(LOGGER_NODE, device_auth) ? EPACKET_AUTH_DEVICE : EPACKET_AUTH_NETWORK)
+/* Network signature on packets sent by the logger */
+#define EXPECTED_SIGNATURE                                                                         \
+	(DT_PROP(LOGGER_NODE, device_auth) ? 0                                                     \
+					   : EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DUMMY_NODE))
+/* Maximum payload of packets sent by the logger */
+#define EXPECTED_PAYLOAD (EPACKET_INTERFACE_MAX_PAYLOAD(DUMMY_NODE) - EXPECTED_SIGNATURE)
+
 ZTEST(data_logger_epacket, test_init_constants)
 {
 	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
@@ -37,22 +50,21 @@ ZTEST(data_logger_epacket, test_init_constants)
 
 ZTEST(data_logger_epacket, test_block_size)
 {
-	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
-	const struct device *dummy = DEVICE_DT_GET(DT_NODELABEL(epacket_dummy));
-	const uint16_t network_payload =
-		EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy));
+	const struct device *logger = DEVICE_DT_GET(LOGGER_NODE);
+	const struct device *dummy = DEVICE_DT_GET(DUMMY_NODE);
 	const uint16_t overhead =
-		EPACKET_INTERFACE_PACKET_OVERHEAD(DT_NODELABEL(epacket_dummy)) +
-		EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_NODELABEL(epacket_dummy));
+		EPACKET_INTERFACE_PACKET_OVERHEAD(DUMMY_NODE) + EXPECTED_SIGNATURE;
 	struct data_logger_state state;
 
-	/* Logger only sends network packets, block size excludes the network signature */
-	zassert_equal(EPACKET_INTERFACE_MAX_PAYLOAD(DT_NODELABEL(epacket_dummy)) -
-			      EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_NODELABEL(epacket_dummy)),
-		      network_payload);
-	zassert_equal(network_payload, DATA_LOGGER_MAX_SIZE(DT_NODELABEL(data_logger_epacket)));
+	/* Block size only excludes the network signature for network packets */
+	if (DT_PROP(LOGGER_NODE, device_auth)) {
+		zassert_equal(EPACKET_INTERFACE_MAX_PAYLOAD(DUMMY_NODE), EXPECTED_PAYLOAD);
+	} else {
+		zassert_equal(EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DUMMY_NODE), EXPECTED_PAYLOAD);
+	}
+	zassert_equal(EXPECTED_PAYLOAD, DATA_LOGGER_MAX_SIZE(LOGGER_NODE));
 	data_logger_get_state(logger, &state);
-	zassert_equal(network_payload, state.block_size);
+	zassert_equal(EXPECTED_PAYLOAD, state.block_size);
 
 	/* Block size follows the interface state */
 	epacket_dummy_set_max_packet(CONFIG_EPACKET_PACKET_SIZE_MAX - 20);
@@ -69,7 +81,7 @@ ZTEST(data_logger_epacket, test_block_size)
 	epacket_dummy_set_max_packet(CONFIG_EPACKET_PACKET_SIZE_MAX);
 	epacket_dummy_set_interface_state(dummy, true);
 	data_logger_get_state(logger, &state);
-	zassert_equal(network_payload, state.block_size);
+	zassert_equal(EXPECTED_PAYLOAD, state.block_size);
 }
 
 ZTEST(data_logger_epacket, test_init_disconnected)
@@ -113,7 +125,7 @@ ZTEST(data_logger_epacket, test_erase)
 ZTEST(data_logger_epacket, test_block_write_error)
 {
 	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
-	uint8_t payload[EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy)) + 1];
+	uint8_t payload[EXPECTED_PAYLOAD + 1];
 	int rc;
 
 	/* Write a block with too much data to ever fit */
@@ -128,7 +140,7 @@ ZTEST(data_logger_epacket, test_block_write)
 	struct data_logger_state state;
 	struct k_fifo *sent_queue = epacket_dummmy_transmit_fifo_get();
 	struct net_buf *sent;
-	uint8_t payload[EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy))];
+	uint8_t payload[EXPECTED_PAYLOAD];
 	uint64_t written = 0;
 	int rc;
 
@@ -145,7 +157,7 @@ ZTEST(data_logger_epacket, test_block_write)
 		frame = (void *)sent->data;
 		zassert_equal(i, frame->type);
 		zassert_equal(0, frame->flags);
-		zassert_equal(EPACKET_AUTH_NETWORK, frame->auth);
+		zassert_equal(EXPECTED_AUTH, frame->auth);
 		zassert_mem_equal(payload, frame->payload, sizeof(payload));
 		net_buf_unref(sent);
 		zassert_is_null(k_fifo_get(sent_queue, K_NO_WAIT));
