@@ -335,10 +335,28 @@ struct net_buf *epacket_alloc_tx(k_timeout_t timeout);
 struct net_buf *epacket_alloc_rx(k_timeout_t timeout);
 
 /**
+ * @brief Size of the footer on packets sent on an interface
+ *
+ * @param dev ePacket interface
+ * @param auth Authentication level the packet will be sent with
+ *
+ * @return Footer size, including any network signature
+ */
+static inline uint8_t epacket_interface_footer_size(const struct device *dev,
+						    enum epacket_auth auth)
+{
+	const struct epacket_interface_common_config *config = dev->config;
+
+	return config->footer_size +
+	       (auth == EPACKET_AUTH_NETWORK ? config->network_signature_size : 0);
+}
+
+/**
  * @brief Allocate ePacket TX buffer for a specific interface
  *
  * @param dev ePacket interface to
- * @param auth Authentication level the packet will be sent with
+ * @param auth Authentication level the packet will be sent with, which determines the space
+ *             reserved for the footer.
  * @param timeout Maximum duration to wait for buffer
  * @retval NULL On timeout
  * @retval buf When successfully allocated
@@ -348,10 +366,9 @@ static inline struct net_buf *epacket_alloc_tx_for_interface(const struct device
 							     k_timeout_t timeout)
 {
 	const struct epacket_interface_common_config *config = dev->config;
+	uint8_t footer_size = epacket_interface_footer_size(dev, auth);
 	struct net_buf *buf = epacket_alloc_tx(timeout);
 	uint16_t size;
-
-	ARG_UNUSED(auth);
 
 	if (buf == NULL) {
 		return NULL;
@@ -360,9 +377,9 @@ static inline struct net_buf *epacket_alloc_tx_for_interface(const struct device
 	net_buf_reserve(buf, config->header_size);
 	/* Limit size based on interface */
 	size = epacket_interface_max_packet_size(dev);
-	if (size > (config->header_size + config->footer_size)) {
+	if (size > (config->header_size + footer_size)) {
 		/* Hacky reservation for footer, automatically reversed by epacket_queue */
-		buf->size = size - config->footer_size;
+		buf->size = size - footer_size;
 	} else {
 		/* 0 payload size */
 		buf->size = config->header_size;

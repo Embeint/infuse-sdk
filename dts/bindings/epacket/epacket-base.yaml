@@ -29,3 +29,9 @@ properties:
     description: |
       Size of the interface footer in bytes
       Do NOT modify defaults.
+  network-signature-size:
+    type: int
+    description: |
+      Size of the signature appended to network key encrypted packets.
+      Interfaces that do not sign packets leave this unset.
+      Do NOT modify defaults.

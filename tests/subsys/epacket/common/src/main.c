@@ -108,6 +108,49 @@ ZTEST(epacket_common, test_encrypt_unknown_key)
 	net_buf_unref(buf);
 }
 
+ZTEST(epacket_common, test_alloc_footer_reservation)
+{
+	const struct device *epacket_dummy = DEVICE_DT_GET(DT_NODELABEL(epacket_dummy));
+	const struct epacket_interface_common_config *config = epacket_dummy->config;
+	const uint8_t sig = EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_NODELABEL(epacket_dummy));
+	const uint16_t max_payload = EPACKET_INTERFACE_MAX_PAYLOAD(DT_NODELABEL(epacket_dummy));
+	struct net_buf *buf_device, *buf_network;
+
+	/* Network signature is only part of the footer of network packets */
+	zassert_equal(sig, config->network_signature_size);
+	zassert_equal(config->footer_size,
+		      epacket_interface_footer_size(epacket_dummy, EPACKET_AUTH_DEVICE));
+	zassert_equal(config->footer_size,
+		      epacket_interface_footer_size(epacket_dummy, EPACKET_AUTH_REMOTE_ENCRYPTED));
+	zassert_equal(config->footer_size + sig,
+		      epacket_interface_footer_size(epacket_dummy, EPACKET_AUTH_NETWORK));
+	zassert_equal(max_payload - sig,
+		      EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy)));
+
+	/* Space is only reserved for network packets */
+	buf_device = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
+	zassert_not_null(buf_device);
+	buf_network =
+		epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_NETWORK, K_NO_WAIT);
+	zassert_not_null(buf_network);
+	zassert_equal(max_payload, net_buf_tailroom(buf_device));
+	zassert_equal(max_payload - sig, net_buf_tailroom(buf_network));
+	net_buf_unref(buf_device);
+	net_buf_unref(buf_network);
+
+	/* Interface only has space for the signature */
+	epacket_dummy_set_max_packet(config->header_size + config->footer_size + sig);
+	buf_device = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
+	zassert_not_null(buf_device);
+	buf_network =
+		epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_NETWORK, K_NO_WAIT);
+	zassert_not_null(buf_network);
+	zassert_equal(sig, net_buf_tailroom(buf_device));
+	zassert_equal(0, net_buf_tailroom(buf_network));
+	net_buf_unref(buf_device);
+	net_buf_unref(buf_network);
+}
+
 ZTEST(epacket_common, test_alloc_failure)
 {
 	const struct device *epacket_dummy = DEVICE_DT_GET(DT_NODELABEL(epacket_dummy));

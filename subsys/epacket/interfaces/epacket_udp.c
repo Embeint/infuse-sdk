@@ -791,6 +791,7 @@ static const struct epacket_interface_common_config epacket_udp_config = {
 	.max_packet_size = CONFIG_EPACKET_PACKET_SIZE_MAX,
 	.header_size = DT_INST_PROP(0, header_size),
 	.footer_size = DT_INST_PROP(0, footer_size),
+	.network_signature_size = EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_DRV_INST(0)),
 };
 DEVICE_DT_DEFINE(DT_DRV_INST(0), epacket_udp_init, NULL, &epacket_udp_data, &epacket_udp_config,
 		 POST_KERNEL, 0, &udp_api);

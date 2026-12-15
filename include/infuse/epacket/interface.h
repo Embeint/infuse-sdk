@@ -43,6 +43,15 @@ extern "C" {
 #define EPACKET_INTERFACE_PACKET_OVERHEAD(node_id)                                                 \
 	(DT_PROP(node_id, header_size) + DT_PROP(node_id, footer_size))
 /**
+ * @brief Size of the signature on network key encrypted packets
+ *
+ * Zero when the interface does not sign network key encrypted packets.
+ *
+ * @param node_id ePacket interface node identifier
+ */
+#define EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(node_id)                                          \
+	DT_PROP_OR(node_id, network_signature_size, 0)
+/**
  * @brief Get the maximum payload size for a given packet size
  *
  * @param node_id ePacket interface node identifier
@@ -58,6 +67,15 @@ extern "C" {
  */
 #define EPACKET_INTERFACE_MAX_PAYLOAD(node_id)                                                     \
 	(EPACKET_INTERFACE_PAYLOAD_FROM_PACKET(node_id, EPACKET_INTERFACE_MAX_PACKET(node_id)))
+/**
+ * @brief Maximum payload size of a network key encrypted packet on an interface
+ *
+ * Smaller than @ref EPACKET_INTERFACE_MAX_PAYLOAD by the network signature, if any.
+ *
+ * @param node_id ePacket interface node identifier
+ */
+#define EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(node_id)                                             \
+	(EPACKET_INTERFACE_MAX_PAYLOAD(node_id) - EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(node_id))
 
 /**
  * @brief Will this ePacket interface be compiled in?
@@ -93,6 +111,10 @@ enum epacket_interface_id {
 struct epacket_interface_cb {
 	/**
 	 * @brief The interface connection state has changed.
+	 *
+	 * @note @a current_max_payload does not account for the network signature. Senders of
+	 *       network key encrypted packets should subtract
+	 *       @ref epacket_interface_common_config::network_signature_size.
 	 *
 	 * @param current_max_payload Current maximum payload size (0 == disconnected)
 	 * @param user_ctx User context pointer
@@ -219,6 +241,8 @@ struct epacket_interface_common_config {
 	uint8_t header_size;
 	/** Size of the interface footer on each packet */
 	uint8_t footer_size;
+	/** Size of the signature on network key encrypted packets */
+	uint8_t network_signature_size;
 };
 
 /**
