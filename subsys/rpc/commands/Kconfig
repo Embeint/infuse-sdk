@@ -19,3 +19,19 @@ config INFUSE_RPC_OPTION_SECURITY_STATE_IDENTITY_KEY
 	  encrypted hardware ID. Temporary option until the Infuse-IoT cloud
 	  validates this response type, after which the behaviour will be
 	  enabled unconditionally.
+
+config INFUSE_RPC_OPTION_SECURITY_STATE_NRF_IDENTITY
+	bool "Prove identity in security_state with the nRF91 modem attestation token"
+	depends on INFUSE_RPC_COMMAND_SECURITY_STATE
+	depends on (NRF_MODEM_LIB && SOC_NRF9120) || INFUSE_NRF_MODEM_LIB_SIM
+	select BASE64
+	help
+	  Respond to security_state with CHALLENGE_RESPONSE_NORDIC_IDENTITY,
+	  an attestation token from the modem's factory identity key bound to
+	  the reported security state, instead of the encrypted hardware ID.
+	  Limited to the nRF91x1 series (nRF9131, nRF9151, nRF9161), as
+	  nRF9160 support for the challenge is unconfirmed. Responds with the
+	  encrypted hardware ID if the token cannot be generated or does not
+	  fit in the response. Temporary option until the Infuse-IoT cloud
+	  validates this response type, after which the behaviour will be
+	  enabled unconditionally.

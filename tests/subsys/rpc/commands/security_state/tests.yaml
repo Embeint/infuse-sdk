@@ -33,3 +33,12 @@ tests:
       - CONFIG_PSA_WANT_ALG_ECDSA=y
       - CONFIG_PSA_WANT_ECC_SECP_R1_256=y
       - CONFIG_PSA_WANT_KEY_TYPE_ECC_PUBLIC_KEY=y
+  rpc.commands.security_state.nrf_identity:
+    required_snippets:
+      - infuse
+    platform_allow:
+      - native_sim
+    integration_platforms:
+      - native_sim
+    extra_args:
+      - EXTRA_CONF_FILE=nrf_identity.conf
