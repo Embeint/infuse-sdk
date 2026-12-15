@@ -7,14 +7,19 @@
  */
 
 #include <stdio.h>
+#include <string.h>
 
 #include <zephyr/logging/log.h>
+#include <zephyr/sys/base64.h>
+#include <zephyr/sys/util.h>
 
 #include <nrf_socket.h>
 #include <nrf_modem.h>
 #include <nrf_modem_at.h>
 #include <modem/lte_lc.h>
 #include <modem/nrf_modem_lib.h>
+
+#include <infuse/lib/nrf_modem_lib_sim.h>
 
 LOG_MODULE_REGISTER(nrf_modem_sim, LOG_LEVEL_INF);
 
@@ -25,6 +30,9 @@ static bool is_init;
 static uint8_t rsrp_stored = 255;
 static uint8_t rsrq_stored = 255;
 static bool cesq_subscribed;
+static enum nrf_modem_lib_sim_attest_mode attest_mode;
+static uint8_t attest_challenge[16];
+static bool attest_challenge_valid;
 
 int nrf_modem_at_sem_timeout_set(int timeout_ms)
 {
@@ -152,12 +160,76 @@ int nrf_modem_at_scanf(const char *cmd, const char *fmt, ...)
 	return found;
 }
 
+void nrf_modem_lib_sim_attest_mode_set(enum nrf_modem_lib_sim_attest_mode mode)
+{
+	attest_mode = mode;
+}
+
+bool nrf_modem_lib_sim_attest_challenge_get(uint8_t challenge[16])
+{
+	bool valid = attest_challenge_valid;
+
+	memcpy(challenge, attest_challenge, sizeof(attest_challenge));
+	attest_challenge_valid = false;
+	return valid;
+}
+
+static int attest_token_cmd(char *buf, size_t len, const char *hex)
+{
+	static const uint8_t device_uuid[16] = NRF_MODEM_LIB_SIM_ATTEST_DEVICE_UUID;
+	static const uint8_t fw_uuid[16] = NRF_MODEM_LIB_SIM_ATTEST_FW_UUID;
+	static const uint8_t msg_prefix[] = {0xd9, 0xd9, 0xf7, 0x85, 0x01, 0x50};
+	static const uint8_t cose_prefix[] = {0xd2, 0x84, 0x43, 0xa1, 0x01, 0x26, 0xa1,
+					      0x04, 0x41, 0x21, 0xf6, 0x58, 0x40};
+	char msg_b64[96], cose_b64[112];
+	uint8_t msg[64], cose[80];
+	size_t msg_len = 0;
+	size_t b64_len;
+	int written;
+
+	if ((attest_mode == NRF_MODEM_LIB_SIM_ATTEST_ERROR) || (strlen(hex) != 32) ||
+	    (hex2bin(hex, 32, attest_challenge, sizeof(attest_challenge)) != 16)) {
+		/* Generic AT `ERROR` */
+		return 65536;
+	}
+	attest_challenge_valid = true;
+
+	memcpy(msg, msg_prefix, sizeof(msg_prefix));
+	msg_len += sizeof(msg_prefix);
+	memcpy(msg + msg_len, device_uuid, sizeof(device_uuid));
+	msg_len += sizeof(device_uuid);
+	if (attest_mode != NRF_MODEM_LIB_SIM_ATTEST_NON_STANDARD) {
+		msg[msg_len++] = NRF_MODEM_LIB_SIM_ATTEST_DEVICE_TYPE;
+	} else {
+		/* CBOR uint8 */
+		msg[msg_len++] = 0x18;
+		msg[msg_len++] = NRF_MODEM_LIB_SIM_ATTEST_DEVICE_TYPE_NON_STANDARD;
+	}
+	msg[msg_len++] = 0x50;
+	memcpy(msg + msg_len, fw_uuid, sizeof(fw_uuid));
+	msg_len += sizeof(fw_uuid);
+	msg[msg_len++] = 0x50;
+	memcpy(msg + msg_len, attest_challenge, sizeof(attest_challenge));
+	if (attest_mode == NRF_MODEM_LIB_SIM_ATTEST_WRONG_NONCE) {
+		msg[msg_len] ^= 0xFF;
+	}
+	msg_len += sizeof(attest_challenge);
+
+	memcpy(cose, cose_prefix, sizeof(cose_prefix));
+	for (int i = 0; i < 64; i++) {
+		cose[sizeof(cose_prefix) + i] = i;
+	}
+
+	(void)base64url_encode(msg_b64, sizeof(msg_b64), &b64_len, msg, msg_len);
+	(void)base64url_encode(cose_b64, sizeof(cose_b64), &b64_len, cose,
+			       sizeof(cose_prefix) + 64);
+	written = snprintf(buf, len, "%%ATTESTTOKEN: \"%s.%s\"\r\nOK\r\n", msg_b64, cose_b64);
+	return (written >= len) ? -E2BIG : 0;
+}
+
 int nrf_modem_at_cmd(void *buf, size_t len, const char *fmt, ...)
 {
 	va_list args;
-
-	ARG_UNUSED(buf);
-	ARG_UNUSED(len);
 
 	/* Generate command */
 	va_start(args, fmt);
@@ -166,6 +238,9 @@ int nrf_modem_at_cmd(void *buf, size_t len, const char *fmt, ...)
 
 	LOG_INF("%s: %s", __func__, input_buffer);
 
+	if (strncmp(input_buffer, "AT%ATTESTTOKEN=", 15) == 0) {
+		return attest_token_cmd(buf, len, input_buffer + 15);
+	}
 	return 0;
 }
 
