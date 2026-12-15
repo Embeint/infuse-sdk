@@ -420,6 +420,11 @@ ZTEST(epacket_udp, test_kv_endpoint_boot_sync)
 	KV_KEY_TYPE_VAR(KV_KEY_EPACKET_UDP_URL, 64) udp_url;
 	KV_KEY_TYPE(KV_KEY_EPACKET_UDP_PORT) udp_port;
 
+	/* Endpoint keys are populated from the cloud configuration when the UDP thread starts.
+	 * The ztest thread is cooperative, so block to let the UDP thread run first.
+	 */
+	k_sleep(K_MSEC(10));
+
 	/* Endpoint keys are populated from the cloud configuration on boot */
 	zassert_equal(sizeof(expected_url), KV_STORE_READ(KV_KEY_EPACKET_UDP_URL, &udp_url));
 	zassert_mem_equal(&expected_url, &udp_url, sizeof(expected_url));
