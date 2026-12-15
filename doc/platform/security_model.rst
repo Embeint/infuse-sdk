@@ -191,6 +191,8 @@ standard `ECDH`_ protocol. The symmetric key is therefore never transmitted
 over the network or stored in ROM, limiting the opportunity for any attacker to
 recover the key.
 
+.. _platform-security-model-device-authenticity:
+
 Authenticity
 ------------
 
@@ -211,16 +213,53 @@ identity verification.
 
 In the same response that contains the device public key, the device must also
 provide some piece of information that Infuse cloud can use to validate that
-the key is being reported by the expected device.
+the key is being reported by the expected device. The ``security_state`` RPC
+returns this as a challenge response, using the strongest method available on
+the device:
 
-Newer Nordic SoCs can make use of the `Nordic Identity Service`_ to do this, as
-they contain a permanent ECC key pair which can be used to validate device
-identity. Other SoCs must be explicitly provided with a secret value by Infuse
-cloud at the point of :ref:`platform-provisioning`. This value can then be
-encrypted with the proposed shared secret (to prevent exposing the value) and
-provided to Infuse cloud as proof of identity. Compromise of the value would
-allow the device to be impersonated, but would not allow decryption of the
-real devices communications.
+.. list-table::
+   :header-rows: 1
+
+   * - Challenge response
+     - Proves
+   * - Hardware identity key
+     - Possession of a private key bound to the device hardware
+   * - Nordic modem attestation
+     - Possession of the nRF91x1 modem's factory identity key, via the
+       `Nordic Identity Service`_
+   * - Hardware ID
+     - Knowledge of the hardware ID recorded at :ref:`platform-provisioning`
+
+If the preferred method fails or is unavailable, the device falls back to the
+next method in the table, ending with the hardware ID. The hardware that
+supports each method, and the guarantees each provides, are described in
+:ref:`device_identity_api`.
+
+All methods bind the proof to the security state being reported. The hardware
+identity key and Nordic modem attestation responses cover a SHA-256 hash of a
+domain separation prefix, the reported public keys and network identifier, the
+challenge bytes from the request, the hardware ID and the Infuse-IoT device ID.
+The hardware ID response authenticates the same reported fields through its
+encryption. A response therefore cannot be replayed against a different
+challenge or used to vouch for a different device public key.
+
+A hardware identity key is an asymmetric key pair whose private key is
+protected by the device hardware. The public key is recorded when the device is
+provisioned, and the device proves its identity by signing the bound security
+state. How well the private key is protected depends on the hardware.
+
+Nordic modem attestation uses the identity key that Nordic provisions into the
+modem of nRF91x1 devices. The modem signs an attestation token whose nonce is
+derived from the bound security state, and Infuse cloud validates the token
+with nRF Cloud.
+
+Devices without either mechanism encrypt their hardware ID, together with the
+challenge and device ID, with a key derived from the proposed shared secret, and
+provide it to Infuse cloud as proof of identity. The cloud compares the hardware
+ID to the value recorded at :ref:`platform-provisioning`. This prevents
+exposing the hardware ID over the air, but the hardware ID is not secret from
+code running on the device. Anyone who obtains it can impersonate the device,
+although they cannot decrypt the real device's communications.
 
 .. msc::
 
@@ -233,14 +272,18 @@ real devices communications.
     Device=>Cloud [ label = "Network encrypted data HASH(KP2)" ];
     Cloud=>Cloud [ label = "Detect key pair change" ];
     Cloud=>Device [ label = "Query public key (Challenge bytes)"];
-    --- [ label = "Standard SoC challenge response" ];
-    Device=>Device [ label = "Compute challenge response\nPublic Keys + ENCR(Challenge + Secret + ID)"];
-    Device=>Cloud [ label = "Key info (Challenge Response)" ];
-    Cloud=>Cloud [ label = "Validate challenge response" ];
-    --- [ label = "Nordic Identity Service response" ];
-    Device=>Device [ label = "Compute challenge response\nGenerate identity attestation"];
+    --- [ label = "Hardware identity key response" ];
+    Device=>Device [ label = "Sign HASH(Public Keys + Challenge + HW ID + ID)\nwith identity key"];
+    Device=>Cloud [ label = "Key info (Identity signature)" ];
+    Cloud=>Cloud [ label = "Validate signature with provisioned identity public key" ];
+    --- [ label = "Nordic modem attestation response" ];
+    Device=>Device [ label = "Request modem attestation token\nNonce = HASH(Public Keys + Challenge + HW ID + ID)"];
     Device=>Cloud [ label = "Key info (Attestation token)" ];
     Cloud=>Cloud [ label = "Validate attestation token with nRF Cloud" ];
+    --- [ label = "Hardware ID response" ];
+    Device=>Device [ label = "Compute challenge response\nPublic Keys + ENCR(Challenge + HW ID + ID)"];
+    Device=>Cloud [ label = "Key info (Challenge Response)" ];
+    Cloud=>Cloud [ label = "Validate challenge response" ];
 
 .. note::
 
