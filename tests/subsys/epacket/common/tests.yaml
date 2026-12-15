@@ -13,6 +13,10 @@ common:
   min_ram: 32
 tests:
   epacket.common:
+    # Root keys are persistent, requiring a storage partition for secure storage
+    platform_allow:
+      - native_sim
+      - mps2/an385
     integration_platforms:
       - native_sim
       - mps2/an385
