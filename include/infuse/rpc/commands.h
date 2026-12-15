@@ -38,14 +38,15 @@ extern "C" {
  * buffer in this case. If the header does not fit, the buffer is returned empty.
  *
  * @param interface Interface response will be sent on
+ * @param auth Authentication level response will be sent with
  * @param rc Return code of the RPC
  * @param response RPC response struct
  * @param len Size of RPC response struct
  *
  * @return struct net_buf* packet buffer
  */
-struct net_buf *rpc_response_simple_if(const struct device *interface, int16_t rc, void *response,
-				       size_t len);
+struct net_buf *rpc_response_simple_if(const struct device *interface, enum epacket_auth auth,
+				       int16_t rc, void *response, size_t len);
 
 /**
  * @brief Create an @ref INFUSE_RPC_RSP packet buffer from a request

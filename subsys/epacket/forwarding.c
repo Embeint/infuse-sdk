@@ -282,7 +282,7 @@ static void send_conn_terminated(const struct device *backhaul, int16_t reason,
 	struct net_buf *tx;
 
 	/* Allocate the packet */
-	tx = epacket_alloc_tx_for_interface(backhaul, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(backhaul, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	if (tx == NULL) {
 		return;
 	}

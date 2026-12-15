@@ -90,8 +90,8 @@ static int do_read(struct common_state *state)
 				epacket_rate_limit_tx(&limit_tx, tx_count);
 
 				/* Allocate new data message */
-				data_buf =
-					epacket_alloc_tx_for_interface(state->interface, K_FOREVER);
+				data_buf = epacket_alloc_tx_for_interface(state->interface,
+									  state->auth, K_FOREVER);
 				if (net_buf_tailroom(data_buf) <= sizeof(*data)) {
 					/* Backend connection has been lost, or no payload space */
 					net_buf_unref(data_buf);
@@ -259,7 +259,7 @@ struct net_buf *rpc_command_data_logger_read(struct net_buf *request)
 	rsp.sent_crc = state.sent_crc;
 	rsp.sent_len = state.sent_len;
 end:
-	return rpc_response_simple_if(state.interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(state.interface, state.auth, rc, &rsp, sizeof(rsp));
 }
 
 struct net_buf *rpc_command_data_logger_read_available(struct net_buf *request)
@@ -306,7 +306,7 @@ populate_rsp:
 	rsp.block_size = state.logger_state.block_size;
 
 end:
-	return rpc_response_simple_if(state.interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(state.interface, state.auth, rc, &rsp, sizeof(rsp));
 }
 
 struct net_buf *rpc_command_data_logger_read_chunks(struct net_buf *request)
@@ -324,6 +324,7 @@ struct net_buf *rpc_command_data_logger_read_chunks(struct net_buf *request)
 
 	if ((req->num_chunks != full_requests) || (trailing_bytes % chunk_req_size)) {
 		state.interface = req_meta->interface;
+		state.auth = req_meta->auth;
 		rc = INFUSE_RPC_ERROR_MALFORMED_REQUEST;
 		goto end;
 	}
@@ -374,5 +375,5 @@ struct net_buf *rpc_command_data_logger_read_chunks(struct net_buf *request)
 	rsp.block_size = state.logger_state.block_size;
 
 end:
-	return rpc_response_simple_if(state.interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(state.interface, state.auth, rc, &rsp, sizeof(rsp));
 }

@@ -95,7 +95,8 @@ end:
 		.recv_len = received,
 		.recv_crc = crc,
 	};
-	struct net_buf *response = rpc_response_simple_if(rx_meta.interface, rc, &rsp, sizeof(rsp));
+	struct net_buf *response =
+		rpc_response_simple_if(rx_meta.interface, rx_meta.auth, rc, &rsp, sizeof(rsp));
 
 	rpc_command_runner_early_response(&rx_meta, request_id, RPC_ID_DATA_RECEIVER, response);
 	k_sleep(K_MSEC(100));

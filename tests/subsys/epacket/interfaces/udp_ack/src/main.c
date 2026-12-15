@@ -108,7 +108,7 @@ static void tdf_send(uint16_t flags, epacket_tx_done_cb tx_cb)
 	struct tdf_buffer_state tdf_state;
 	struct net_buf *tx;
 
-	tx = epacket_alloc_tx_for_interface(IF_UDP, K_MSEC(100));
+	tx = epacket_alloc_tx_for_interface(IF_UDP, EPACKET_AUTH_DEVICE, K_MSEC(100));
 	zassert_not_null(tx);
 
 	/* Send a random TDF that requests an acknowledgment */

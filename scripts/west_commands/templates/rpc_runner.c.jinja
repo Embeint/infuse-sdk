@@ -136,7 +136,7 @@ respond:
 
 	if (response == NULL) {
 		/* No command run, alloc the response packet */
-		response = epacket_alloc_tx_for_interface(interface, K_FOREVER);
+		response = epacket_alloc_tx_for_interface(interface, auth, K_FOREVER);
 		if (net_buf_tailroom(response) == 0) {
 			/* Response channel closed */
 			net_buf_unref(response);

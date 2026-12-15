@@ -32,8 +32,8 @@ static void thread_stats_cb(struct thread_analyzer_info *info, void *user_data)
 retry:
 	if (state->pending_buf == NULL) {
 		/* Allocate new data message */
-		state->pending_buf =
-			epacket_alloc_tx_for_interface(state->rx_metadata->interface, K_FOREVER);
+		state->pending_buf = epacket_alloc_tx_for_interface(
+			state->rx_metadata->interface, state->rx_metadata->auth, K_FOREVER);
 		if (net_buf_tailroom(state->pending_buf) <
 		    (sizeof(state->data_header) + required_len)) {
 			/* Backend connection has been lost, or cannot fit the info */

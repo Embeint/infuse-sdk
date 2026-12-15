@@ -278,7 +278,8 @@ static void main_epacket_bt_periph_send_unconnected(void)
 	/* To an explicit device should fail */
 	for (int i = 0; i < 5 * CONFIG_EPACKET_BUFFERS_TX; i++) {
 		/* Send a packet to a device we're not connected to */
-		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, K_FOREVER);
+		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, EPACKET_AUTH_DEVICE,
+						     K_FOREVER);
 		if (buf == NULL) {
 			FAIL("No buffer\n");
 			return;
@@ -308,7 +309,8 @@ static void main_epacket_bt_periph_send_unconnected(void)
 	/* When no connected device exists */
 	for (int i = 0; i < 5 * CONFIG_EPACKET_BUFFERS_TX; i++) {
 		/* Send a packet to a device we're not connected to */
-		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, K_FOREVER);
+		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, EPACKET_AUTH_DEVICE,
+						     K_FOREVER);
 		if (buf == NULL) {
 			FAIL("No buffer\n");
 			return;
@@ -402,7 +404,8 @@ static void main_epacket_bt_cloud_uplink(void)
 		}
 		bt_conn_unref(cloud_conn);
 
-		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, K_FOREVER);
+		buf = epacket_alloc_tx_for_interface(epacket_bt_periph, EPACKET_AUTH_NETWORK,
+						     K_FOREVER);
 		if (buf != NULL) {
 			epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, 0, INFUSE_TDF,
 						EPACKET_ADDR_ALL);

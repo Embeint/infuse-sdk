@@ -338,16 +338,20 @@ struct net_buf *epacket_alloc_rx(k_timeout_t timeout);
  * @brief Allocate ePacket TX buffer for a specific interface
  *
  * @param dev ePacket interface to
+ * @param auth Authentication level the packet will be sent with
  * @param timeout Maximum duration to wait for buffer
  * @retval NULL On timeout
  * @retval buf When successfully allocated
  */
 static inline struct net_buf *epacket_alloc_tx_for_interface(const struct device *dev,
+							     enum epacket_auth auth,
 							     k_timeout_t timeout)
 {
 	const struct epacket_interface_common_config *config = dev->config;
 	struct net_buf *buf = epacket_alloc_tx(timeout);
 	uint16_t size;
+
+	ARG_UNUSED(auth);
 
 	if (buf == NULL) {
 		return NULL;

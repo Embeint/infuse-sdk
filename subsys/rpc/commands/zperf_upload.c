@@ -163,6 +163,7 @@ struct net_buf *rpc_command_zperf_upload(struct net_buf *request)
 {
 	struct epacket_rx_metadata *req_meta = net_buf_user_data(request);
 	const struct device *interface = req_meta->interface;
+	enum epacket_auth auth = req_meta->auth;
 	struct rpc_zperf_upload_request *req = (void *)request->data;
 	enum rpc_enum_zperf_data_source source = req->data_source;
 	struct rpc_zperf_upload_response rsp = {0};
@@ -220,15 +221,15 @@ struct net_buf *rpc_command_zperf_upload(struct net_buf *request)
 		rc = zperf_tcp_upload(&params, &results);
 	} else {
 		LOG_WRN("%s type %d not supported", "Protocol", sock_type);
-		return rpc_response_simple_if(interface, INFUSE_RPC_ERROR_UNSUPPORTED_REQUEST, &rsp,
-					      sizeof(rsp));
+		return rpc_response_simple_if(interface, auth, INFUSE_RPC_ERROR_UNSUPPORTED_REQUEST,
+					      &rsp, sizeof(rsp));
 	}
 
 	if (rc != 0) {
 		rc = rc == -1 ? -errno : rc;
 		LOG_ERR("Upload failed (%d)", rc);
-		return rpc_response_simple_if(interface, INFUSE_RPC_ERROR_DATA_WRITE_FAILED, &rsp,
-					      sizeof(rsp));
+		return rpc_response_simple_if(interface, auth, INFUSE_RPC_ERROR_DATA_WRITE_FAILED,
+					      &rsp, sizeof(rsp));
 	}
 	LOG_INF("zperf upload complete");
 
@@ -245,5 +246,5 @@ struct net_buf *rpc_command_zperf_upload(struct net_buf *request)
 	rsp.nb_packets_errors = results.nb_packets_errors;
 
 	/* Allocate and return the response */
-	return rpc_response_simple_if(interface, 0, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(interface, auth, 0, &rsp, sizeof(rsp));
 }

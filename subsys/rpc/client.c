@@ -259,7 +259,7 @@ int rpc_client_command_queue(struct rpc_client_ctx *ctx, enum rpc_builtin_id cmd
 	}
 
 	/* Allocate buffer for command */
-	cmd_buf = epacket_alloc_tx_for_interface(ctx->interface, K_FOREVER);
+	cmd_buf = epacket_alloc_tx_for_interface(ctx->interface, EPACKET_AUTH_NETWORK, K_FOREVER);
 	__ASSERT_NO_MSG(cmd_buf != NULL);
 	if (net_buf_tailroom(cmd_buf) < req_params_len) {
 		/* Command does not fit in the current interface payload */
@@ -429,7 +429,8 @@ int rpc_client_data_queue_auto_load(struct rpc_client_ctx *ctx, uint32_t request
 			epacket_rate_limit_tx(&limit_tx, add);
 
 			/* Allocate buffer for command */
-			data_buf = epacket_alloc_tx_for_interface(ctx->interface, K_FOREVER);
+			data_buf = epacket_alloc_tx_for_interface(ctx->interface,
+								  EPACKET_AUTH_NETWORK, K_FOREVER);
 			__ASSERT_NO_MSG(data_buf != NULL);
 
 			/* Data header */

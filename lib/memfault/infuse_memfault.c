@@ -397,7 +397,7 @@ bool infuse_memfault_dump_chunks_epacket(const struct device *dev)
 
 	while (true) {
 		if (tx == NULL) {
-			tx = epacket_alloc_tx_for_interface(dev, K_NO_WAIT);
+			tx = epacket_alloc_tx_for_interface(dev, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 			if (tx == NULL) {
 				/* Still work to do, but no buffers remaining */
 				return false;

@@ -123,7 +123,8 @@ static void main_serial_tx_timeout(void)
 	 * and will therefore be punted to the TX timeout handler.
 	 */
 	for (int i = 0; i < 3; i++) {
-		buf = epacket_alloc_tx_for_interface(epacket_serial, K_NO_WAIT);
+		buf = epacket_alloc_tx_for_interface(epacket_serial, EPACKET_AUTH_NETWORK,
+						     K_NO_WAIT);
 		if (buf == NULL) {
 			FAIL("Failed to allocate TX buffer\n");
 			return;
@@ -137,7 +138,8 @@ static void main_serial_tx_timeout(void)
 
 	/* Buffers should have been reclaimed by the TX timeout handler */
 	for (int i = 0; i < CONFIG_EPACKET_BUFFERS_TX; i++) {
-		buf = epacket_alloc_tx_for_interface(epacket_serial, K_NO_WAIT);
+		buf = epacket_alloc_tx_for_interface(epacket_serial, EPACKET_AUTH_DEVICE,
+						     K_NO_WAIT);
 		if (buf == NULL) {
 			FAIL("Failed to allocate TX buffer\n");
 			return;

@@ -66,7 +66,7 @@ int main(void)
 		LOG_INF("Starting send");
 		t_start = k_uptime_get();
 		while (bytes_sent < CONFIG_BULK_UPLOAD_BYTES) {
-			buf = epacket_alloc_tx_for_interface(udp, K_FOREVER);
+			buf = epacket_alloc_tx_for_interface(udp, EPACKET_AUTH_DEVICE, K_FOREVER);
 			epacket_set_tx_metadata(buf, EPACKET_AUTH_DEVICE, 0x00, 0xFF,
 						EPACKET_ADDR_ALL);
 

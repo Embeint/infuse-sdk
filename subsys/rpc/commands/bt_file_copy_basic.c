@@ -251,6 +251,7 @@ struct net_buf *rpc_command_bt_file_copy_basic(struct net_buf *request)
 {
 	struct epacket_rx_metadata *req_meta = net_buf_user_data(request);
 	const struct device *rsp_interface = req_meta->interface;
+	enum epacket_auth rsp_auth = req_meta->auth;
 	struct rpc_bt_file_copy_basic_request *req = (void *)request->data;
 	struct rpc_bt_file_copy_basic_request req_copy = *req;
 	struct rpc_bt_file_copy_basic_response rsp = {0};
@@ -263,5 +264,5 @@ struct net_buf *rpc_command_bt_file_copy_basic(struct net_buf *request)
 	rc = rpc_command_bt_file_copy_basic_run(&req_copy, &rsp);
 
 	/* Return the response */
-	return rpc_response_simple_if(rsp_interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(rsp_interface, rsp_auth, rc, &rsp, sizeof(rsp));
 }

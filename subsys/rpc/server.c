@@ -41,10 +41,10 @@ void rpc_server_queue_data(struct net_buf *buf)
 	k_fifo_put(&data_fifo, buf);
 }
 
-struct net_buf *rpc_response_simple_if(const struct device *interface, int16_t rc, void *response,
-				       size_t len)
+struct net_buf *rpc_response_simple_if(const struct device *interface, enum epacket_auth auth,
+				       int16_t rc, void *response, size_t len)
 {
-	struct net_buf *response_buf = epacket_alloc_tx_for_interface(interface, K_FOREVER);
+	struct net_buf *response_buf = epacket_alloc_tx_for_interface(interface, auth, K_FOREVER);
 	struct infuse_rpc_rsp_header *header;
 
 	if (net_buf_tailroom(response_buf) >= len) {
@@ -65,7 +65,7 @@ struct net_buf *rpc_response_simple_req(struct net_buf *request, int16_t rc, voi
 {
 	struct epacket_rx_metadata *metadata = net_buf_user_data(request);
 
-	return rpc_response_simple_if(metadata->interface, rc, response, len);
+	return rpc_response_simple_if(metadata->interface, metadata->auth, rc, response, len);
 }
 
 IF_DISABLED(CONFIG_ZTEST, (static))
@@ -163,7 +163,7 @@ static void send_ack(struct epacket_rx_metadata *rx_meta, uint32_t request_id, u
 	}
 
 	/* Allocate the RPC_DATA_ACK packet */
-	ack = epacket_alloc_tx_for_interface(rx_meta->interface, K_FOREVER);
+	ack = epacket_alloc_tx_for_interface(rx_meta->interface, EPACKET_AUTH_NETWORK, K_FOREVER);
 	if (net_buf_tailroom(ack) == 0) {
 		net_buf_unref(ack);
 		return;

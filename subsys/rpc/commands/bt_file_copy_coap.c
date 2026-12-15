@@ -35,6 +35,7 @@ struct net_buf *rpc_command_bt_file_copy_coap(struct net_buf *request)
 {
 	struct epacket_rx_metadata *req_meta = net_buf_user_data(request);
 	const struct device *rsp_interface = req_meta->interface;
+	enum epacket_auth rsp_auth = req_meta->auth;
 	struct rpc_bt_file_copy_coap_request *req = (void *)request->data;
 	struct rpc_bt_file_copy_coap_response rsp = {0};
 	int downloaded;
@@ -43,8 +44,9 @@ struct net_buf *rpc_command_bt_file_copy_coap(struct net_buf *request)
 
 	if (!coap_request_strings_valid(req->server_address, sizeof(req->server_address),
 					req->resource, resource_len)) {
-		return rpc_response_simple_if(rsp_interface, INFUSE_RPC_ERROR_MALFORMED_REQUEST,
-					      &rsp, sizeof(rsp));
+		return rpc_response_simple_if(rsp_interface, rsp_auth,
+					      INFUSE_RPC_ERROR_MALFORMED_REQUEST, &rsp,
+					      sizeof(rsp));
 	}
 
 	/* Setup arguments for sub-commands */
@@ -128,5 +130,5 @@ struct net_buf *rpc_command_bt_file_copy_coap(struct net_buf *request)
 	bt_conn_unref(conn);
 end:
 	/* Return the response */
-	return rpc_response_simple_if(rsp_interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(rsp_interface, rsp_auth, rc, &rsp, sizeof(rsp));
 }

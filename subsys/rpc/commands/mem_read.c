@@ -47,7 +47,7 @@ struct net_buf *rpc_command_mem_read(struct net_buf *request)
 		epacket_rate_limit_tx(&limit_tx, tail);
 
 		/* Allocate new data message */
-		data_buf = epacket_alloc_tx_for_interface(interface, K_FOREVER);
+		data_buf = epacket_alloc_tx_for_interface(interface, auth, K_FOREVER);
 		if (net_buf_tailroom(data_buf) <= sizeof(*data)) {
 			/* Backend connection has been lost, or no payload space */
 			net_buf_unref(data_buf);
@@ -79,5 +79,5 @@ struct net_buf *rpc_command_mem_read(struct net_buf *request)
 		bytes_remaining -= tail;
 	}
 
-	return rpc_response_simple_if(interface, 0, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(interface, auth, 0, &rsp, sizeof(rsp));
 }

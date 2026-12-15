@@ -60,7 +60,7 @@ ZTEST(epacket_common, test_alloc_auto_flags)
 	struct epacket_tx_metadata *tx_meta;
 	struct net_buf *buf;
 
-	buf = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	buf = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_not_null(buf);
 	tx_meta = net_buf_user_data(buf);
 
@@ -89,7 +89,7 @@ ZTEST(epacket_common, test_encrypt_unknown_key)
 	struct net_buf *buf;
 	int rc;
 
-	buf = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	buf = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_NETWORK, K_NO_WAIT);
 	zassert_not_null(buf);
 	net_buf_reserve(buf, 32);
 	meta = net_buf_user_data(buf);
@@ -117,11 +117,13 @@ ZTEST(epacket_common, test_alloc_failure)
 	/* Allocate all TX buffers, then check failure */
 	for (int i = 0; i < CONFIG_EPACKET_BUFFERS_TX; i++) {
 		zassert_equal(CONFIG_EPACKET_BUFFERS_TX - i, epacket_num_buffers_free_tx());
-		tx_bufs[i] = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+		tx_bufs[i] = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE,
+							    K_NO_WAIT);
 		zassert_not_null(tx_bufs[i]);
 	}
 	zassert_equal(0, epacket_num_buffers_free_tx());
-	zassert_is_null(epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT));
+	zassert_is_null(
+		epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT));
 
 	/* Allocate all RX buffers, then check failure */
 	for (int i = 0; i < CONFIG_EPACKET_BUFFERS_RX; i++) {
@@ -222,7 +224,7 @@ ZTEST(epacket_common, test_alloc_not_connected)
 	epacket_dummy_set_max_packet(0);
 
 	/* Packet is allocated */
-	tx_buf = epacket_alloc_tx_for_interface(epacket_dummy, K_FOREVER);
+	tx_buf = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_FOREVER);
 	zassert_not_null(tx_buf);
 	/* No payload space */
 	zassert_equal(0, net_buf_tailroom(tx_buf));
@@ -374,7 +376,7 @@ ZTEST(epacket_common, test_receive_append)
 	uint16_t offset, len;
 	int rc;
 
-	buf_tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	buf_tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_not_null(buf_tx);
 	append_buf_tx = buf_tx;
 

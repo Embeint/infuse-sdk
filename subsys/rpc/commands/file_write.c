@@ -142,7 +142,7 @@ write_done:
 		.recv_crc = ctx.crc,
 	};
 	struct net_buf *response =
-		rpc_response_simple_if(rx_meta->interface, rc, &rsp, sizeof(rsp));
+		rpc_response_simple_if(rx_meta->interface, rx_meta->auth, rc, &rsp, sizeof(rsp));
 
 	rpc_command_runner_early_response(rx_meta, request_id, rpc_id, response);
 
@@ -177,7 +177,8 @@ error_no_cleanup:
 		.recv_crc = ctx.crc,
 	};
 
-	return rpc_response_simple_if(rx_meta->interface, rc, &rsp_err, sizeof(rsp_err));
+	return rpc_response_simple_if(rx_meta->interface, rx_meta->auth, rc, &rsp_err,
+				      sizeof(rsp_err));
 }
 
 struct net_buf *rpc_command_file_write(struct net_buf *request)
