@@ -324,6 +324,7 @@ static struct net_buf *create_received_tdf_packet(uint8_t payload_len, bool encr
 	struct epacket_tx_metadata *tx_meta;
 	struct epacket_rx_metadata *rx_meta;
 	uint8_t *p;
+	int rc;
 
 	/* Construct the original TX packet */
 	buf_tx = epacket_alloc_tx(K_NO_WAIT);
@@ -334,7 +335,12 @@ static struct net_buf *create_received_tdf_packet(uint8_t payload_len, bool encr
 	sys_rand_get(p, 60);
 
 	if (encrypt) {
-		zassert_equal(0, epacket_bt_adv_encrypt(buf_tx));
+		rc = epacket_bt_adv_encrypt(buf_tx);
+		if (rc != 0) {
+			/* Don't leak the buffer into later tests */
+			net_buf_unref(buf_tx);
+		}
+		zassert_equal(0, rc);
 	}
 	tx_meta = net_buf_user_data(buf_tx);
 
@@ -358,6 +364,9 @@ static struct net_buf *create_received_tdf_packet(uint8_t payload_len, bool encr
 	return buf_rx;
 }
 
+/* Freed in `test_after` so that a failed assertion does not leak it into later tests */
+static struct net_buf *append_buf_tx;
+
 ZTEST(epacket_common, test_receive_append)
 {
 	const struct device *epacket_dummy = DEVICE_DT_GET(DT_NODELABEL(epacket_dummy));
@@ -367,6 +376,7 @@ ZTEST(epacket_common, test_receive_append)
 
 	buf_tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
 	zassert_not_null(buf_tx);
+	append_buf_tx = buf_tx;
 
 	/* Append packet that decrypted */
 	buf_rx = create_received_tdf_packet(32, false);
@@ -400,8 +410,6 @@ ZTEST(epacket_common, test_receive_append)
 	offset += len & 0x7FFF;
 	/* Should equal buffer size */
 	zassert_equal(buf_tx->len, offset);
-
-	net_buf_unref(buf_tx);
 }
 
 static bool security_init(const void *global_state)
@@ -415,4 +423,12 @@ static void test_before(void *data)
 	epacket_dummy_set_max_packet(CONFIG_EPACKET_PACKET_SIZE_MAX);
 }
 
-ZTEST_SUITE(epacket_common, security_init, NULL, test_before, NULL, NULL);
+static void test_after(void *data)
+{
+	if (append_buf_tx != NULL) {
+		net_buf_unref(append_buf_tx);
+		append_buf_tx = NULL;
+	}
+}
+
+ZTEST_SUITE(epacket_common, security_init, NULL, test_before, test_after, NULL);
