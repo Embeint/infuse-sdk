@@ -214,7 +214,7 @@ void epacket_rate_limit_tx(k_ticks_t *last_call, uint16_t bytes_transmitted)
 #ifdef CONFIG_INFUSE_SECURITY
 int epacket_send_key_ids(const struct device *dev, k_timeout_t timeout)
 {
-	struct net_buf *rsp = epacket_alloc_tx_for_interface(dev, timeout);
+	struct net_buf *rsp = epacket_alloc_tx_for_interface(dev, EPACKET_AUTH_NETWORK, timeout);
 
 	if (rsp) {
 		/* Infuse ID and network key ID in header, device key ID in payload */

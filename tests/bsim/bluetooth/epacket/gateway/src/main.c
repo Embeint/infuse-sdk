@@ -1765,7 +1765,8 @@ static void main_gateway_remote_rpc_client(void)
 		wrong.bluetooth = params.peer;
 		wrong.bluetooth.a.val[0] += 1;
 		for (int i = 0; i < 5; i++) {
-			buf = epacket_alloc_tx_for_interface(epacket_central, K_MSEC(1));
+			buf = epacket_alloc_tx_for_interface(epacket_central, EPACKET_AUTH_NETWORK,
+							     K_MSEC(1));
 			if (buf == NULL) {
 				FAIL("Failed to allocate buffer\n");
 				return;
@@ -1817,7 +1818,7 @@ static struct net_buf *create_rpc_request(const struct device *interface, void *
 {
 	struct net_buf *buf;
 
-	buf = epacket_alloc_tx_for_interface(interface, K_FOREVER);
+	buf = epacket_alloc_tx_for_interface(interface, EPACKET_AUTH_NETWORK, K_FOREVER);
 	epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, 0, INFUSE_RPC_CMD, EPACKET_ADDR_ALL);
 	net_buf_add_mem(buf, request, request_len);
 	if (epacket_bt_gatt_encrypt(buf) < 0) {
@@ -2321,7 +2322,8 @@ static void relay_wait_originators(uint8_t clients)
 			break;
 		}
 		if (state.connected < clients) {
-			buf = epacket_alloc_tx_for_interface(epacket_bt_adv, K_FOREVER);
+			buf = epacket_alloc_tx_for_interface(epacket_bt_adv, EPACKET_AUTH_NETWORK,
+							     K_FOREVER);
 			epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, 0, RELAY_ADV_TYPE,
 						EPACKET_ADDR_ALL);
 			net_buf_add_mem(buf, adv_payload, sizeof(adv_payload));
@@ -2334,7 +2336,8 @@ static void relay_wait_originators(uint8_t clients)
 	/* Notify the originators until they have all started sending requests */
 	timeout = sys_timepoint_calc(K_SECONDS(5));
 	while ((atomic_get(&relay_num_requesters) < clients) && !sys_timepoint_expired(timeout)) {
-		buf = epacket_alloc_tx_for_interface(epacket_periph, K_FOREVER);
+		buf = epacket_alloc_tx_for_interface(epacket_periph, EPACKET_AUTH_NETWORK,
+						     K_FOREVER);
 		epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, 0, RELAY_READY_TYPE,
 					EPACKET_ADDR_ALL);
 		net_buf_add_mem(buf, ready_payload, sizeof(ready_payload));
@@ -2549,7 +2552,7 @@ static int relay_forward_rpc(const bt_addr_le_t *relay, const bt_addr_le_t *devi
 	memcpy(hdr.bt_addr + 1, device->a.val, 6);
 
 	/* Forwarding request to the relay */
-	outer = epacket_alloc_tx_for_interface(epacket_central, K_FOREVER);
+	outer = epacket_alloc_tx_for_interface(epacket_central, EPACKET_AUTH_NETWORK, K_FOREVER);
 	if (net_buf_tailroom(outer) < (sizeof(hdr) + inner->len)) {
 		FAIL("Forwarding request too large (%d < %d)\n", net_buf_tailroom(outer),
 		     sizeof(hdr) + inner->len);
@@ -2893,7 +2896,7 @@ static int relay_local_rpc(uint32_t request_id, uint16_t command_id, void *reque
 	header->request_id = request_id;
 	header->command_id = command_id;
 
-	buf = epacket_alloc_tx_for_interface(epacket_central, K_FOREVER);
+	buf = epacket_alloc_tx_for_interface(epacket_central, EPACKET_AUTH_NETWORK, K_FOREVER);
 	epacket_set_tx_metadata(buf, EPACKET_AUTH_NETWORK, 0, INFUSE_RPC_CMD, relay_address);
 	net_buf_add_mem(buf, request, request_len);
 	epacket_queue(epacket_central, buf);
@@ -2932,7 +2935,7 @@ static int relay_forward_connected_rpc(const bt_addr_le_t *device, void *request
 	hdr.bt_addr[0] = device->type;
 	memcpy(hdr.bt_addr + 1, device->a.val, 6);
 
-	outer = epacket_alloc_tx_for_interface(epacket_central, K_FOREVER);
+	outer = epacket_alloc_tx_for_interface(epacket_central, EPACKET_AUTH_NETWORK, K_FOREVER);
 	if (net_buf_tailroom(outer) < (sizeof(hdr) + inner->len)) {
 		FAIL("Forwarding request too large (%d < %d)\n", net_buf_tailroom(outer),
 		     sizeof(hdr) + inner->len);

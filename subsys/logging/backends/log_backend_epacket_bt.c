@@ -44,7 +44,7 @@ void epacket_bt_peripheral_logging_ccc_cfg_update(const struct bt_gatt_attr *att
 static int line_out(uint8_t *data, size_t length, void *output_ctx)
 {
 	const struct device *dev = DEVICE_DT_GET_ONE(embeint_epacket_bt_peripheral);
-	struct net_buf *buf = epacket_alloc_tx_for_interface(dev, K_NO_WAIT);
+	struct net_buf *buf = epacket_alloc_tx_for_interface(dev, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 
 	ARG_UNUSED(output_ctx);
 

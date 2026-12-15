@@ -83,7 +83,7 @@ static void tdf_send(uint16_t flags, epacket_tx_done_cb tx_cb)
 	struct tdf_buffer_state tdf_state;
 	struct net_buf *tx;
 
-	tx = epacket_alloc_tx_for_interface(IF_UDP, K_MSEC(100));
+	tx = epacket_alloc_tx_for_interface(IF_UDP, EPACKET_AUTH_DEVICE, K_MSEC(100));
 	zassert_not_null(tx);
 
 	/* Send a random TDF that requests an acknowledgment */
@@ -284,7 +284,7 @@ ZTEST(epacket_udp, test_udp_max_size)
 	zassert_equal(0, k_sem_take(&if_state_change, K_MSEC(100)));
 	zassert_true(if_max_payload > 0);
 
-	tx = epacket_alloc_tx_for_interface(IF_UDP, K_MSEC(100));
+	tx = epacket_alloc_tx_for_interface(IF_UDP, EPACKET_AUTH_DEVICE, K_MSEC(100));
 	zassert_not_null(tx);
 
 	/* Send a random packet that requests an acknowledgment */

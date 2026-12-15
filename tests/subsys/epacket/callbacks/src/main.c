@@ -69,7 +69,7 @@ ZTEST(epacket_callbacks, test_interface_tx_failure)
 	epacket_set_receive_handler(epacket_dummy, epacket_default_receive_handler);
 
 	/* Allocate buffer */
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_not_null(tx);
 	epacket_set_tx_metadata(tx, EPACKET_AUTH_DEVICE, 0x1234, 0x20, EPACKET_ADDR_ALL);
 	expected_user_data = NULL;
@@ -97,7 +97,7 @@ ZTEST(epacket_callbacks, test_interface_tx_failure)
 	epacket_dummy_set_tx_failure(-ENOTCONN);
 
 	/* Allocate buffer */
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_not_null(tx);
 	epacket_set_tx_metadata(tx, EPACKET_AUTH_DEVICE, 0x1234, 0x20, EPACKET_ADDR_ALL);
 	expected_user_data = payload;

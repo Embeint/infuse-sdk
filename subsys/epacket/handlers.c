@@ -46,7 +46,8 @@ void epacket_default_receive_handler(struct net_buf *buf)
 
 	if (meta->type == INFUSE_ECHO_REQ) {
 		/* Respond to valid echo requests */
-		struct net_buf *echo = epacket_alloc_tx_for_interface(meta->interface, K_NO_WAIT);
+		struct net_buf *echo =
+			epacket_alloc_tx_for_interface(meta->interface, meta->auth, K_NO_WAIT);
 
 		if (echo == NULL) {
 			LOG_WRN("Failed to allocate echo response");
@@ -145,7 +146,7 @@ static void receive_forward(const struct device *backhaul, struct net_buf *buf)
 	alloc_timeout = (rx_if_id == EPACKET_INTERFACE_BT_ADV) ? K_NO_WAIT : K_FOREVER;
 
 	/* No pending buffer, allocate one */
-	temp = epacket_alloc_tx_for_interface(backhaul, alloc_timeout);
+	temp = epacket_alloc_tx_for_interface(backhaul, EPACKET_AUTH_DEVICE, alloc_timeout);
 	if (temp == NULL) {
 		LOG_INF("Dropping advertising packet");
 		net_buf_unref(buf);
@@ -196,7 +197,7 @@ static void receive_forward(const struct device *backhaul, struct net_buf *buf)
 	/* Bluetooth advertising data is not critical enough to block for */
 	alloc_timeout = (rx_if_id == EPACKET_INTERFACE_BT_ADV) ? K_NO_WAIT : K_FOREVER;
 
-	forward = epacket_alloc_tx_for_interface(backhaul, alloc_timeout);
+	forward = epacket_alloc_tx_for_interface(backhaul, EPACKET_AUTH_DEVICE, alloc_timeout);
 	if (forward == NULL) {
 		LOG_INF("Dropping advertising packet");
 		net_buf_unref(buf);

@@ -38,7 +38,7 @@ static int validation_adv_tx(void)
 	const struct device *dev = DEVICE_DT_GET(EPACKET_BT_ADV_NODE);
 	struct net_buf *pkt;
 
-	pkt = epacket_alloc_tx_for_interface(dev, K_FOREVER);
+	pkt = epacket_alloc_tx_for_interface(dev, EPACKET_AUTH_NETWORK, K_FOREVER);
 	epacket_set_tx_metadata(pkt, EPACKET_AUTH_NETWORK, 0, INFUSE_ECHO_REQ, EPACKET_ADDR_ALL);
 	epacket_set_tx_callback(pkt, tx_done_cb, NULL);
 	net_buf_add_mem(pkt, "HELLO", 5);

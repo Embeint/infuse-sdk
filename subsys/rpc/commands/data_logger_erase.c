@@ -26,6 +26,7 @@ struct net_buf *rpc_command_data_logger_erase(struct net_buf *request)
 {
 	struct epacket_rx_metadata *req_meta = net_buf_user_data(request);
 	const struct device *interface = req_meta->interface;
+	enum epacket_auth auth = req_meta->auth;
 	struct rpc_data_logger_erase_request *req = (void *)request->data;
 	struct rpc_data_logger_erase_response rsp = {0};
 	const struct device *logger;
@@ -73,5 +74,5 @@ struct net_buf *rpc_command_data_logger_erase(struct net_buf *request)
 		rc = INFUSE_RPC_ERROR_DATA_ERASE_FAILED;
 	}
 end:
-	return rpc_response_simple_if(interface, rc, &rsp, sizeof(rsp));
+	return rpc_response_simple_if(interface, auth, rc, &rsp, sizeof(rsp));
 }

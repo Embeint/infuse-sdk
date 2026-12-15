@@ -39,7 +39,8 @@ static int logger_epacket_write(const struct device *dev, uint32_t phy_block,
 {
 	const struct dl_epacket_config *config = dev->config;
 	struct dl_epacket_data *data = dev->data;
-	struct net_buf *buf = epacket_alloc_tx_for_interface(config->backend, K_FOREVER);
+	struct net_buf *buf =
+		epacket_alloc_tx_for_interface(config->backend, EPACKET_AUTH_NETWORK, K_FOREVER);
 
 	if (net_buf_tailroom(buf) < mem_len) {
 		net_buf_unref(buf);

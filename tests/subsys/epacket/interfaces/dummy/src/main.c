@@ -43,7 +43,7 @@ ZTEST(epacket_dummy, test_send_queue)
 	zassert_is_null(k_fifo_get(sent_queue, K_NO_WAIT));
 
 	/* Allocate buffer */
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_not_null(tx);
 	epacket_set_tx_metadata_core(tx, EPACKET_AUTH_DEVICE, 0x765431, 0x1234, 0x20,
 				     EPACKET_ADDR_ALL);
@@ -129,19 +129,19 @@ ZTEST(epacket_dummy, test_packet_size)
 	struct net_buf *tx;
 
 	/* Default sizes */
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_equal(tx->size, CONFIG_EPACKET_PACKET_SIZE_MAX);
 	net_buf_unref(tx);
 
 	/* Override sizes */
 	epacket_dummy_set_max_packet(100);
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_equal(tx->size, 100);
 	net_buf_unref(tx);
 
 	/* Reset to default */
 	epacket_dummy_set_max_packet(UINT16_MAX);
-	tx = epacket_alloc_tx_for_interface(epacket_dummy, K_NO_WAIT);
+	tx = epacket_alloc_tx_for_interface(epacket_dummy, EPACKET_AUTH_DEVICE, K_NO_WAIT);
 	zassert_equal(tx->size, CONFIG_EPACKET_PACKET_SIZE_MAX);
 	net_buf_unref(tx);
 }
