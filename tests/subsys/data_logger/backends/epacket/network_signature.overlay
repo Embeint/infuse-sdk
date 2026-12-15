@@ -1,0 +1,3 @@
+&epacket_dummy {
+	network-signature-size = <4>;
+};

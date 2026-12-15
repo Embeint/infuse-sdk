@@ -197,6 +197,8 @@ void epacket_dummy_receive_api_override(bool func_exists, int rc)
 		.max_packet_size = EPACKET_INTERFACE_MAX_PACKET(DT_DRV_INST(inst)),                \
 		.header_size = DT_INST_PROP(inst, header_size),                                    \
 		.footer_size = DT_INST_PROP(inst, footer_size),                                    \
+		.network_signature_size =                                                          \
+			EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_DRV_INST(inst)),               \
 	};                                                                                         \
 	DEVICE_DT_INST_DEFINE(inst, epacket_dummy_init, NULL, &epacket_dummy_data##inst,           \
 			      &epacket_dummy_config##inst, POST_KERNEL, 0, &dummy_api);

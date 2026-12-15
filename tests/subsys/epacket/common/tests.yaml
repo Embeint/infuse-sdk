@@ -20,3 +20,7 @@ tests:
     integration_platforms:
       - native_sim
       - mps2/an385
+  epacket.common.network_signature:
+    extra_args: EXTRA_DTC_OVERLAY_FILE=network_signature.overlay
+    integration_platforms:
+      - native_sim

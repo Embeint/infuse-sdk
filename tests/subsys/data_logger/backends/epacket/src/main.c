@@ -35,6 +35,43 @@ ZTEST(data_logger_epacket, test_init_constants)
 	zassert_false(state.requires_full_block_write);
 }
 
+ZTEST(data_logger_epacket, test_block_size)
+{
+	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
+	const struct device *dummy = DEVICE_DT_GET(DT_NODELABEL(epacket_dummy));
+	const uint16_t network_payload =
+		EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy));
+	const uint16_t overhead =
+		EPACKET_INTERFACE_PACKET_OVERHEAD(DT_NODELABEL(epacket_dummy)) +
+		EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_NODELABEL(epacket_dummy));
+	struct data_logger_state state;
+
+	/* Logger only sends network packets, block size excludes the network signature */
+	zassert_equal(EPACKET_INTERFACE_MAX_PAYLOAD(DT_NODELABEL(epacket_dummy)) -
+			      EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_NODELABEL(epacket_dummy)),
+		      network_payload);
+	zassert_equal(network_payload, DATA_LOGGER_MAX_SIZE(DT_NODELABEL(data_logger_epacket)));
+	data_logger_get_state(logger, &state);
+	zassert_equal(network_payload, state.block_size);
+
+	/* Block size follows the interface state */
+	epacket_dummy_set_max_packet(CONFIG_EPACKET_PACKET_SIZE_MAX - 20);
+	epacket_dummy_set_interface_state(dummy, true);
+	data_logger_get_state(logger, &state);
+	zassert_equal(CONFIG_EPACKET_PACKET_SIZE_MAX - 20 - overhead, state.block_size);
+
+	/* Disconnected */
+	epacket_dummy_set_interface_state(dummy, false);
+	data_logger_get_state(logger, &state);
+	zassert_equal(0, state.block_size);
+
+	/* Reconnected */
+	epacket_dummy_set_max_packet(CONFIG_EPACKET_PACKET_SIZE_MAX);
+	epacket_dummy_set_interface_state(dummy, true);
+	data_logger_get_state(logger, &state);
+	zassert_equal(network_payload, state.block_size);
+}
+
 ZTEST(data_logger_epacket, test_init_disconnected)
 {
 	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
@@ -76,7 +113,7 @@ ZTEST(data_logger_epacket, test_erase)
 ZTEST(data_logger_epacket, test_block_write_error)
 {
 	const struct device *logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_epacket));
-	uint8_t payload[EPACKET_INTERFACE_MAX_PAYLOAD(DT_NODELABEL(epacket_dummy)) + 1];
+	uint8_t payload[EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy)) + 1];
 	int rc;
 
 	/* Write a block with too much data to ever fit */
@@ -91,7 +128,7 @@ ZTEST(data_logger_epacket, test_block_write)
 	struct data_logger_state state;
 	struct k_fifo *sent_queue = epacket_dummmy_transmit_fifo_get();
 	struct net_buf *sent;
-	uint8_t payload[EPACKET_INTERFACE_MAX_PAYLOAD(DT_NODELABEL(epacket_dummy))];
+	uint8_t payload[EPACKET_INTERFACE_MAX_NETWORK_PAYLOAD(DT_NODELABEL(epacket_dummy))];
 	uint64_t written = 0;
 	int rc;
 

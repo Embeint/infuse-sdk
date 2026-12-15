@@ -323,6 +323,9 @@ static const struct epacket_interface_api serial_api = {
 					EPACKET_INTERFACE_MAX_PACKET(DT_DRV_INST(inst)),           \
 				.header_size = DT_INST_PROP(inst, header_size),                    \
 				.footer_size = DT_INST_PROP(inst, footer_size),                    \
+				.network_signature_size =                                          \
+					EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(                  \
+						DT_DRV_INST(inst)),                                \
 			},                                                                         \
 		.backend = DEVICE_DT_GET(DT_INST_PROP(inst, serial)),                              \
 		.backend_usb =                                                                     \

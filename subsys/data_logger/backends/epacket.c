@@ -19,7 +19,10 @@
 struct dl_epacket_config {
 	struct data_logger_common_config common;
 	const struct device *backend;
+	/* Overhead of a network key encrypted packet on the interface */
 	uint16_t interface_overhead;
+	/* Network signature size on the interface */
+	uint8_t signature_size;
 };
 struct dl_epacket_data {
 	struct data_logger_common_data common;
@@ -56,8 +59,14 @@ static int logger_epacket_write(const struct device *dev, uint32_t phy_block,
 static void epacket_interface_state(uint16_t current_max_payload, void *user_ctx)
 {
 	const struct device *dev = user_ctx;
+	const struct dl_epacket_config *config = dev->config;
+	uint16_t block_size = 0;
 
-	data_logger_common_block_size_changed(dev, current_max_payload);
+	/* Payload reported by the interface does not include the network signature */
+	if (current_max_payload > config->signature_size) {
+		block_size = current_max_payload - config->signature_size;
+	}
+	data_logger_common_block_size_changed(dev, block_size);
 }
 
 /* Need to hook into this function when testing */
@@ -95,7 +104,10 @@ const struct data_logger_api data_logger_epacket_api = {
 		.common = COMMON_CONFIG_INIT(inst, false, true, 1),                                \
 		.backend = DEVICE_DT_GET(DT_INST_PROP(inst, epacket)),                             \
 		.interface_overhead =                                                              \
-			EPACKET_INTERFACE_PACKET_OVERHEAD(DT_INST_PROP(inst, epacket)),            \
+			EPACKET_INTERFACE_PACKET_OVERHEAD(DT_INST_PROP(inst, epacket)) +           \
+			EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_INST_PROP(inst, epacket)),     \
+		.signature_size =                                                                  \
+			EPACKET_INTERFACE_NETWORK_SIGNATURE_SIZE(DT_INST_PROP(inst, epacket)),     \
 	};                                                                                         \
 	static struct dl_epacket_data data##inst;                                                  \
 	DEVICE_DT_INST_DEFINE(inst, logger_epacket_init, NULL, &data##inst, &config##inst,         \
