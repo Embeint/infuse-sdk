@@ -39,6 +39,7 @@ INFUSE_VALIDATION_TEST_DEFINE(test_positive_failure, INFUSE_VALIDATION_AFTER_BUI
 ZTEST(registry, test_phase_selection_and_accounting)
 {
 	struct infuse_validation_results results = {0};
+
 	zassert_ok(infuse_validation_run_registered(INFUSE_VALIDATION_PREPARE, &results));
 	zassert_equal(post_calls, 0);
 	if (IS_ENABLED(CONFIG_TEST_REGISTRY_EMPTY)) {
@@ -72,6 +73,7 @@ ZTEST(registry, test_phase_selection_and_accounting)
 ZTEST(registry, test_invalid_arguments)
 {
 	struct infuse_validation_results results = {0};
+
 	zassert_equal(infuse_validation_run_registered(INFUSE_VALIDATION_PREPARE, NULL), -EINVAL);
 	zassert_equal(infuse_validation_run_registered(99, &results), -EINVAL);
 	zassert_equal(results.registered, 0);
