@@ -13,6 +13,17 @@ generic_sim_sensor: generic_sim_sensor {
 	status = "okay";
 };
 
+test_bq2407x: bq2407x {
+	compatible = "ti,bq2407x";
+	pgood-gpios = <&test_gpio 0 0>;
+	chg-gpios = <&test_gpio 1 0>;
+	en1-gpios = <&test_gpio 2 0>;
+	en2-gpios = <&test_gpio 3 0>;
+	ce-gpios = <&test_gpio 4 0>;
+	iset-resistor-ohms = <8870>;
+	ilim-resistor-ohms = <3240>;
+};
+
 test_led_native_sim: led_native_sim {
 	compatible = "embeint,led-native-sim";
 

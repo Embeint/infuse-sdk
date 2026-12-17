@@ -1,0 +1,97 @@
+# Copyright (c) 2026 Embeint Holdings Pty Ltd
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  TI BQ2407x (BQ24072, BQ24073, BQ24074, BQ24075, BQ24079) standalone 1-cell
+  linear charger with PowerPath, controlled and monitored through GPIOs.
+
+  The charge status is derived from the PGOOD and CHG outputs:
+    * PGOOD inactive: no valid input source, the battery is discharging.
+    * CHG active: the first charge cycle after power-up is in progress.
+    * CHG flashing at ~2 Hz: a safety timer expired, charging has stopped.
+    * CHG inactive: charging is complete. Refresh charges after termination
+      are not indicated by the device and are also reported as complete.
+
+  Example:
+
+    bq24075: charger {
+      compatible = "ti,bq2407x";
+      pgood-gpios = <&gpio1 3 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+      chg-gpios = <&gpio1 2 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+      en1-gpios = <&gpio2 7 GPIO_ACTIVE_HIGH>;
+      en2-gpios = <&gpio2 3 GPIO_ACTIVE_HIGH>;
+      iset-resistor-ohms = <8870>;
+      ilim-resistor-ohms = <3240>;
+    };
+
+compatible: "ti,bq2407x"
+
+include: base.yaml
+
+properties:
+  pgood-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      PGOOD open-drain output, active when a valid input source is connected.
+      Typically GPIO_ACTIVE_LOW with a pull-up.
+
+  chg-gpios:
+    type: phandle-array
+    required: true
+    description: |
+      CHG open-drain output, active while charging. Typically GPIO_ACTIVE_LOW
+      with a pull-up. The GPIO must support edge interrupts, which are used to
+      detect the safety timer fault indication.
+
+  en1-gpios:
+    type: phandle-array
+    description: |
+      EN1 input current limit configuration input. Must be provided together
+      with en2-gpios to control the input current limit.
+
+  en2-gpios:
+    type: phandle-array
+    description: |
+      EN2 input current limit configuration input. Must be provided together
+      with en1-gpios to control the input current limit.
+
+  ce-gpios:
+    type: phandle-array
+    description: |
+      CE charge enable input. CE is active low on the device, so this is
+      typically GPIO_ACTIVE_LOW, making the logical pin state "charging
+      enabled".
+
+      When CE is not connected but en1-gpios and en2-gpios are, disabling
+      charging puts the input into USB suspend through EN1/EN2 instead. The
+      system is then powered from the battery, and the configured input
+      current limit is restored when charging is re-enabled.
+
+  input-current-mode:
+    type: string
+    default: "usb100"
+    enum:
+      - "usb100"
+      - "usb500"
+      - "ilim"
+      - "suspend"
+    description: |
+      Input current limit mode applied through EN1/EN2 at boot.
+        * usb100: 100 mA (EN2 = 0, EN1 = 0), the device default.
+        * usb500: 500 mA (EN2 = 0, EN1 = 1).
+        * ilim: set by the ILIM resistor (EN2 = 1, EN1 = 0).
+        * suspend: USB suspend, input disconnected (EN2 = 1, EN1 = 1).
+      Only used when en1-gpios and en2-gpios are provided.
+
+  iset-resistor-ohms:
+    type: int
+    description: |
+      Resistance from ISET to VSS, used to report the fast charge current
+      (ICHG = KISET / RISET, KISET = 890 AΩ).
+
+  ilim-resistor-ohms:
+    type: int
+    description: |
+      Resistance from ILIM to VSS, used to report and select the "ilim" input
+      current limit (IIN-MAX = KILIM / RILIM, KILIM = 1550 AΩ).
