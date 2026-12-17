@@ -40,6 +40,8 @@ configdefault INFUSE_VALIDATION_LEDS_PWM
 	default y if $(dt_compat_enabled,pwm-leds)
 configdefault INFUSE_VALIDATION_LEDS_CONTROLLER
 	default y if $(dt_alias_enabled,led-controller0)
+configdefault BUZZER
+	default y if $(dt_alias_enabled,buzzer0)
 configdefault AUDIO
 	default y if $(dt_alias_enabled,dmic-dev)
 configdefault AUDIO_DMIC

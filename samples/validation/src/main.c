@@ -18,6 +18,7 @@
 #include <infuse/identifiers.h>
 #include <infuse/validation/bluetooth.h>
 #include <infuse/validation/button.h>
+#include <infuse/validation/buzzer.h>
 #include <infuse/validation/core.h>
 #include <infuse/validation/die_temp.h>
 #include <infuse/validation/disk.h>
@@ -69,6 +70,24 @@ static int imu_validator(void *a, void *b, void *c)
 
 K_THREAD_DEFINE(imu_thread, 2048, imu_validator, NULL, NULL, NULL, 5, 0, 0);
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0)) */
+
+#if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(buzzer0))
+static int buzzer_validator(void *a, void *b, void *c)
+{
+	atomic_inc(&validators_registered);
+	if (infuse_validation_buzzer(DEVICE_DT_GET(DT_ALIAS(buzzer0)), VALIDATION_BUZZER_TONES) ==
+	    0) {
+		atomic_inc(&validators_passed);
+	} else {
+		atomic_inc(&validators_failed);
+	}
+	atomic_inc(&validators_complete);
+	k_sem_give(&task_complete);
+	return 0;
+}
+
+K_THREAD_DEFINE(buzzer_thread, 1024, buzzer_validator, NULL, NULL, NULL, 5, 0, 0);
+#endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(buzzer0)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental0))
 
