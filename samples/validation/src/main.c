@@ -24,6 +24,7 @@
 #include <infuse/validation/disk.h>
 #include <infuse/validation/dmic.h>
 #include <infuse/validation/env.h>
+#include <infuse/validation/haptics.h>
 #include <infuse/validation/imu.h>
 #include <infuse/validation/leds.h>
 #include <infuse/validation/light.h>
@@ -50,6 +51,8 @@ static atomic_t validators_failed;
 static atomic_t validators_complete;
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0))
+static K_SEM_DEFINE(imu_complete, 0, 1);
+
 static int imu_validator(void *a, void *b, void *c)
 {
 	uint8_t imu_tests = VALIDATION_IMU_SELF_TEST;
@@ -64,12 +67,35 @@ static int imu_validator(void *a, void *b, void *c)
 		atomic_inc(&validators_failed);
 	}
 	atomic_inc(&validators_complete);
+	k_sem_give(&imu_complete);
 	k_sem_give(&task_complete);
 	return 0;
 }
 
 K_THREAD_DEFINE(imu_thread, 2048, imu_validator, NULL, NULL, NULL, 5, 0, 0);
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0)) */
+
+#if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(haptics0))
+static int haptics_validator(void *a, void *b, void *c)
+{
+	atomic_inc(&validators_registered);
+#if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0))
+	/* Vibration would disturb the IMU self-test */
+	k_sem_take(&imu_complete, K_FOREVER);
+#endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0)) */
+	if (infuse_validation_haptics(DEVICE_DT_GET(DT_ALIAS(haptics0)),
+				      VALIDATION_HAPTICS_OUTPUT) == 0) {
+		atomic_inc(&validators_passed);
+	} else {
+		atomic_inc(&validators_failed);
+	}
+	atomic_inc(&validators_complete);
+	k_sem_give(&task_complete);
+	return 0;
+}
+
+K_THREAD_DEFINE(haptics_thread, 1024, haptics_validator, NULL, NULL, NULL, 5, 0, 0);
+#endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(haptics0)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(buzzer0))
 static int buzzer_validator(void *a, void *b, void *c)
