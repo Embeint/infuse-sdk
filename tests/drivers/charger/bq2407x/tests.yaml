@@ -1,0 +1,15 @@
+common:
+  tags:
+    - drivers
+    - charger
+    - bq2407x
+  platform_allow:
+    - native_sim
+  integration_platforms:
+    - native_sim
+tests:
+  drivers.charger.bq2407x: {}
+  drivers.charger.bq2407x.log:
+    extra_configs:
+      - CONFIG_LOG=y
+      - CONFIG_CHARGER_LOG_LEVEL_DBG=y

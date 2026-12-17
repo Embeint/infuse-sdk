@@ -14,6 +14,18 @@ config CHARGER_AEM15820
 	  Enable the charger child device for the e-peas AEM15820. The
 	  devicetree configuration is applied to the device at boot.
 
+config CHARGER_BQ2407X
+	bool "TI BQ2407x GPIO controlled charger"
+	default y
+	depends on DT_HAS_TI_BQ2407X_ENABLED
+	depends on CHARGER
+	select GPIO
+	help
+	  Enable driver for the TI BQ2407x standalone linear chargers. The
+	  charge status is derived from the PGOOD and CHG outputs, and the
+	  input current limit and charge enable are controlled through the
+	  optional EN1, EN2 and CE inputs.
+
 config CHARGER_BQ25798
 	bool "TI BQ25798 charger status"
 	default y

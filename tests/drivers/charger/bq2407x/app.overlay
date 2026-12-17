@@ -1,0 +1,39 @@
+/* SPDX-License-Identifier: FSL-1.1-ALv2 */
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
+/ {
+	test_gpio: bq2407x-test-gpio {
+		compatible = "zephyr,gpio-emul";
+		gpio-controller;
+		#gpio-cells = <2>;
+		ngpios = <12>;
+		rising-edge;
+		falling-edge;
+	};
+
+	bq2407x_full: bq2407x-full {
+		compatible = "ti,bq2407x";
+		pgood-gpios = <&test_gpio 0 GPIO_ACTIVE_LOW>;
+		chg-gpios = <&test_gpio 1 GPIO_ACTIVE_LOW>;
+		en1-gpios = <&test_gpio 2 GPIO_ACTIVE_HIGH>;
+		en2-gpios = <&test_gpio 3 GPIO_ACTIVE_HIGH>;
+		ce-gpios = <&test_gpio 4 GPIO_ACTIVE_LOW>;
+		iset-resistor-ohms = <8870>;
+		ilim-resistor-ohms = <3240>;
+	};
+
+	bq2407x_min: bq2407x-min {
+		compatible = "ti,bq2407x";
+		pgood-gpios = <&test_gpio 5 GPIO_ACTIVE_LOW>;
+		chg-gpios = <&test_gpio 6 GPIO_ACTIVE_LOW>;
+	};
+
+	bq2407x_no_ce: bq2407x-no-ce {
+		compatible = "ti,bq2407x";
+		pgood-gpios = <&test_gpio 7 GPIO_ACTIVE_LOW>;
+		chg-gpios = <&test_gpio 8 GPIO_ACTIVE_LOW>;
+		en1-gpios = <&test_gpio 9 GPIO_ACTIVE_HIGH>;
+		en2-gpios = <&test_gpio 10 GPIO_ACTIVE_HIGH>;
+		input-current-mode = "usb500";
+	};
+};
