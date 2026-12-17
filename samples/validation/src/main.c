@@ -19,6 +19,7 @@
 #include <infuse/validation/bluetooth.h>
 #include <infuse/validation/button.h>
 #include <infuse/validation/core.h>
+#include <infuse/validation/registry.h>
 #include <infuse/validation/die_temp.h>
 #include <infuse/validation/disk.h>
 #include <infuse/validation/dmic.h>
@@ -469,6 +470,17 @@ static int bt_validator(void *a, void *b, void *c)
 K_THREAD_DEFINE(bt_thread, 2048, bt_validator, NULL, NULL, NULL, 5, 0, 0);
 #endif /* CONFIG_BT */
 
+static void registered_validators_run(enum infuse_validation_phase phase)
+{
+	struct infuse_validation_results results = {0};
+
+	(void)infuse_validation_run_registered(phase, &results);
+	atomic_add(&validators_registered, results.registered);
+	atomic_add(&validators_passed, results.passed);
+	atomic_add(&validators_failed, results.failed);
+	atomic_add(&validators_complete, results.registered);
+}
+
 static int validation_init(void)
 {
 	int rc;
@@ -486,6 +498,8 @@ static int validation_init(void)
 	if (rc < 0) {
 		VALIDATION_REPORT_ERROR("SYS", "Security init failed");
 	}
+	/* Static validation threads start after APPLICATION initialization. */
+	registered_validators_run(INFUSE_VALIDATION_PREPARE);
 	return 0;
 }
 
@@ -535,12 +549,12 @@ int main(void)
 	k_sem_give(&task_complete);
 #endif /* CONFIG_NRF_MODEM_LIB */
 
-	for (;;) {
+	/* Also permit boards with registered tests but no built-in validators. */
+	while (atomic_get(&validators_registered) != atomic_get(&validators_complete)) {
 		k_sem_take(&task_complete, K_FOREVER);
-		if (validators_registered == validators_complete) {
-			break;
-		}
 	}
+
+	registered_validators_run(INFUSE_VALIDATION_AFTER_BUILTIN);
 
 #ifdef CONFIG_SYS_HEAP_RUNTIME_STATS
 	struct sys_memory_stats heap_stats;

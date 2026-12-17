@@ -28,3 +28,6 @@ if(CONFIG_WIFI)
     zephyr_library_sources(validation_wifi.c)
   endif()
 endif()
+
+zephyr_library_sources(validation_registry.c)
+zephyr_linker_sources(SECTIONS validation_registry.ld)

@@ -1,0 +1,12 @@
+common:
+  tags:
+    - validation
+    - iterable_sections
+    - net
+  integration_platforms:
+    - qemu_cortex_m3
+tests:
+  validation.registry: {}
+  validation.registry.empty:
+    extra_configs:
+      - CONFIG_TEST_REGISTRY_EMPTY=y
