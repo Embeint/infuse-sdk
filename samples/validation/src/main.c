@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: FSL-1.1-ALv2
  */
 
+#include <errno.h>
 #include <stdio.h>
 
 #include <zephyr/kernel.h>
@@ -42,6 +43,8 @@
 #include <modem/nrf_modem_lib.h>
 #endif
 
+#include "validation_sample.h"
+
 LOG_MODULE_REGISTER(app, LOG_LEVEL_INF);
 
 static K_SEM_DEFINE(task_complete, 0, INT_MAX);
@@ -49,6 +52,22 @@ static atomic_t validators_registered;
 static atomic_t validators_passed;
 static atomic_t validators_failed;
 static atomic_t validators_complete;
+
+void validation_sample_test_start(void)
+{
+	atomic_inc(&validators_registered);
+}
+
+void validation_sample_test_done(int rc)
+{
+	if (rc == 0) {
+		atomic_inc(&validators_passed);
+	} else {
+		atomic_inc(&validators_failed);
+	}
+	atomic_inc(&validators_complete);
+	k_sem_give(&task_complete);
+}
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0))
 static K_SEM_DEFINE(imu_complete, 0, 1);
@@ -60,15 +79,10 @@ static int imu_validator(void *a, void *b, void *c)
 	if (IS_ENABLED(CONFIG_VALIDATION_DRIVER_TESTS)) {
 		imu_tests |= VALIDATION_IMU_DRIVER;
 	}
-	atomic_inc(&validators_registered);
-	if (infuse_validation_imu(DEVICE_DT_GET(DT_ALIAS(imu0)), imu_tests) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(
+		infuse_validation_imu(DEVICE_DT_GET(DT_ALIAS(imu0)), imu_tests));
 	k_sem_give(&imu_complete);
-	k_sem_give(&task_complete);
 	return 0;
 }
 
@@ -78,19 +92,13 @@ K_THREAD_DEFINE(imu_thread, 2048, imu_validator, NULL, NULL, NULL, 5, 0, 0);
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(haptics0))
 static int haptics_validator(void *a, void *b, void *c)
 {
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0))
 	/* Vibration would disturb the IMU self-test */
 	k_sem_take(&imu_complete, K_FOREVER);
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(imu0)) */
-	if (infuse_validation_haptics(DEVICE_DT_GET(DT_ALIAS(haptics0)),
-				      VALIDATION_HAPTICS_OUTPUT) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(infuse_validation_haptics(DEVICE_DT_GET(DT_ALIAS(haptics0)),
+							      VALIDATION_HAPTICS_OUTPUT));
 	return 0;
 }
 
@@ -100,15 +108,9 @@ K_THREAD_DEFINE(haptics_thread, 1024, haptics_validator, NULL, NULL, NULL, 5, 0,
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(buzzer0))
 static int buzzer_validator(void *a, void *b, void *c)
 {
-	atomic_inc(&validators_registered);
-	if (infuse_validation_buzzer(DEVICE_DT_GET(DT_ALIAS(buzzer0)), VALIDATION_BUZZER_TONES) ==
-	    0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_buzzer(DEVICE_DT_GET(DT_ALIAS(buzzer0)),
+							     VALIDATION_BUZZER_TONES));
 	return 0;
 }
 
@@ -119,12 +121,7 @@ K_THREAD_DEFINE(buzzer_thread, 1024, buzzer_validator, NULL, NULL, NULL, 5, 0, 0
 
 static void env_validation_run(const struct device *dev)
 {
-	if (infuse_validation_env(dev, VALIDATION_ENV_DRIVER) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_env(dev, VALIDATION_ENV_DRIVER));
 }
 
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental0)) */
@@ -132,32 +129,27 @@ static void env_validation_run(const struct device *dev)
 static int simple_sensor_validator(void *a, void *b, void *c)
 {
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(die_temp0)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental0)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental1)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(light0)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(magn0)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(fuel_gauge0)))) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(die_temp0))
-	if (infuse_validation_die_temperature(DEVICE_DT_GET(DT_ALIAS(die_temp0)),
-					      VALIDATION_DIE_TEMP_TEMPERATURE) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_die_temperature(
+		DEVICE_DT_GET(DT_ALIAS(die_temp0)), VALIDATION_DIE_TEMP_TEMPERATURE));
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(die_temp0)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental0))
@@ -168,40 +160,24 @@ static int simple_sensor_validator(void *a, void *b, void *c)
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental1)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(light0))
-	if (infuse_validation_light(DEVICE_DT_GET(DT_ALIAS(light0)),
-				    VALIDATION_LIGHT_ILLUMINANCE) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_light(DEVICE_DT_GET(DT_ALIAS(light0)),
+							    VALIDATION_LIGHT_ILLUMINANCE));
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(light0)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(magn0))
-	if (infuse_validation_magnetometer(DEVICE_DT_GET(DT_ALIAS(magn0)),
-					   VALIDATION_MAGNETOMETER_FIELD) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_magnetometer(DEVICE_DT_GET(DT_ALIAS(magn0)),
+								   VALIDATION_MAGNETOMETER_FIELD));
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(magn0)) */
 
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(fuel_gauge0))
 	/* Give the fuel gauge a second to settle to steady state */
 	k_sleep(K_TIMEOUT_ABS_MS(1000));
-	if (infuse_validation_pwr(DEVICE_DT_GET(DT_ALIAS(fuel_gauge0)),
-				  VALIDATION_PWR_BATTERY_VOLTAGE | VALIDATION_PWR_BATTERY_CURRENT |
-					  VALIDATION_PWR_BATTERY_SOC |
-					  VALIDATION_PWR_BATTERY_TEMPERATURE) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_pwr(
+		DEVICE_DT_GET(DT_ALIAS(fuel_gauge0)),
+		VALIDATION_PWR_BATTERY_VOLTAGE | VALIDATION_PWR_BATTERY_CURRENT |
+			VALIDATION_PWR_BATTERY_SOC | VALIDATION_PWR_BATTERY_TEMPERATURE));
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(environmental1)) */
 
-	k_sem_give(&task_complete);
 	return 0;
 }
 
@@ -218,15 +194,9 @@ K_THREAD_DEFINE(sensor_thread, 2048, simple_sensor_validator, NULL, NULL, NULL, 
 #ifdef FLASH_COMPAT
 static int flash_validator(void *a, void *b, void *c)
 {
-	atomic_inc(&validators_registered);
-	if (infuse_validation_flash(DEVICE_DT_GET_ONE(FLASH_COMPAT), VALIDATION_FLASH_DRIVER) ==
-	    0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(
+		infuse_validation_flash(DEVICE_DT_GET_ONE(FLASH_COMPAT), VALIDATION_FLASH_DRIVER));
 	return 0;
 }
 
@@ -236,14 +206,9 @@ K_THREAD_DEFINE(flash_thread, 2048, flash_validator, NULL, NULL, NULL, 5, 0, 0);
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(gnss)) && IS_ENABLED(CONFIG_GNSS_VALIDATION_SUPPORTED)
 static int gnss_validator(void *a, void *b, void *c)
 {
-	atomic_inc(&validators_registered);
-	if (infuse_validation_gnss(DEVICE_DT_GET(DT_ALIAS(gnss)), VALIDATION_GNSS_POWER_UP) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(
+		infuse_validation_gnss(DEVICE_DT_GET(DT_ALIAS(gnss)), VALIDATION_GNSS_POWER_UP));
 	return 0;
 }
 
@@ -261,14 +226,8 @@ static int disk_validator(void *a, void *b, void *c)
 		DT_PROP(DT_COMPAT_GET_ANY_STATUS_OKAY(zephyr_sdmmc_disk), disk_name);
 #endif
 
-	atomic_inc(&validators_registered);
-	if (infuse_validation_disk(disk, VALIDATION_DISK_DRIVER) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_disk(disk, VALIDATION_DISK_DRIVER));
 	return 0;
 }
 
@@ -281,14 +240,8 @@ static int cellular_modem_validator(void *a, void *b, void *c)
 	const struct device *modem = DEVICE_DT_GET(DT_ALIAS(modem));
 	uint8_t tests = VALIDATION_CELLULAR_MODEM_FW_VERSION | VALIDATION_CELLULAR_MODEM_SIM_CARD;
 
-	atomic_inc(&validators_registered);
-	if (infuse_validation_cellular_modem(modem, tests) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_cellular_modem(modem, tests));
 	return 0;
 }
 
@@ -298,20 +251,15 @@ K_THREAD_DEFINE(cellular_modem_thread, 2048, cellular_modem_validator, NULL, NUL
 #if CONFIG_LORA
 static void lora_validation_run(const struct device *dev)
 {
-	if (infuse_validation_lora(dev, VALIDATION_LORA_TX | VALIDATION_LORA_CAD) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(
+		infuse_validation_lora(dev, VALIDATION_LORA_TX | VALIDATION_LORA_CAD));
 }
 
 static int lora_validator(void *a, void *b, void *c)
 {
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 #if DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(lora1))
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 	lora_validation_run(DEVICE_DT_GET(DT_ALIAS(lora1)));
 #endif
 	lora_validation_run(DEVICE_DT_GET(DT_ALIAS(lora0)));
@@ -326,15 +274,9 @@ static int dmic_validator(void *a, void *b, void *c)
 {
 	const struct device *microphone = DEVICE_DT_GET(DT_ALIAS(dmic_dev));
 
-	atomic_inc(&validators_registered);
-	if (infuse_validation_dmic(microphone, VALIDATION_DMIC_POWER_UP |
-						       VALIDATION_DMIC_STATISTICAL_SAMPLE) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_dmic(
+		microphone, VALIDATION_DMIC_POWER_UP | VALIDATION_DMIC_STATISTICAL_SAMPLE));
 	return 0;
 }
 
@@ -348,16 +290,10 @@ static int wifi_validator(void *a, void *b, void *c)
 {
 	const struct device *dev = DEVICE_DT_GET(DT_COMPAT_GET_ANY_STATUS_OKAY(nordic_wlan));
 
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 
-	if (infuse_validation_nrf70_radio_test(dev, VALIDATION_NRF70_RADIO_TEST_XO_TUNE, 1) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(
+		infuse_validation_nrf70_radio_test(dev, VALIDATION_NRF70_RADIO_TEST_XO_TUNE, 1));
 	return 0;
 }
 
@@ -367,24 +303,17 @@ static int wifi_validator(void *a, void *b, void *c)
 {
 	struct net_if *iface;
 
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 
 	iface = net_if_get_first_wifi();
 	if (iface == NULL) {
 		VALIDATION_REPORT_ERROR("SYS", "Failed to retrieve WiFi interface");
-		atomic_inc(&validators_failed);
-		goto end;
+		validation_sample_test_done(-ENODEV);
+		return 0;
 	}
 
-	if (infuse_validation_wifi(iface, VALIDATION_WIFI_POWER_UP | VALIDATION_WIFI_SSID_SCAN) ==
-	    0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-end:
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(infuse_validation_wifi(
+		iface, VALIDATION_WIFI_POWER_UP | VALIDATION_WIFI_SSID_SCAN));
 	return 0;
 }
 
@@ -398,15 +327,9 @@ static int button_validator(void *a, void *b, void *c)
 {
 	static const struct gpio_dt_spec button = GPIO_DT_SPEC_GET(DT_ALIAS(sw0), gpios);
 
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 
-	if (infuse_validation_button(&button, VALIDATION_BUTTON_MODE_BOTH) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(infuse_validation_button(&button, VALIDATION_BUTTON_MODE_BOTH));
 	return 0;
 }
 
@@ -422,10 +345,10 @@ static int leds_validator(void *a, void *b, void *c)
 {
 	/* Register all validators up front so the main thread doesn't complete early */
 	if (IS_ENABLED(CONFIG_INFUSE_VALIDATION_LEDS_GPIO)) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 	if (IS_ENABLED(CONFIG_INFUSE_VALIDATION_LEDS_PWM)) {
-		atomic_inc(&validators_registered);
+		validation_sample_test_start();
 	}
 
 #ifdef CONFIG_INFUSE_VALIDATION_LEDS_GPIO
@@ -434,13 +357,8 @@ static int leds_validator(void *a, void *b, void *c)
 		DT_FOREACH_CHILD_STATUS_OKAY_SEP(GPIO_LEDS_NODE, GET_GPIO_SPEC, (,))};
 	/* clang-format on */
 
-	if (infuse_validation_leds_gpio(gpio_leds, ARRAY_SIZE(gpio_leds),
-					VALIDATION_LEDS_OBSERVE_ONLY) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_leds_gpio(gpio_leds, ARRAY_SIZE(gpio_leds),
+								VALIDATION_LEDS_OBSERVE_ONLY));
 #endif /* CONFIG_INFUSE_VALIDATION_LEDS_GPIO */
 
 #ifdef CONFIG_INFUSE_VALIDATION_LEDS_PWM
@@ -449,16 +367,10 @@ static int leds_validator(void *a, void *b, void *c)
 		DT_FOREACH_CHILD_STATUS_OKAY_SEP(PWM_LEDS_NODE, GET_PWM_SPEC, (,))};
 	/* clang-format on */
 
-	if (infuse_validation_leds_pwm(pwm_leds, ARRAY_SIZE(pwm_leds),
-				       VALIDATION_LEDS_OBSERVE_ONLY) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
+	validation_sample_test_done(infuse_validation_leds_pwm(pwm_leds, ARRAY_SIZE(pwm_leds),
+							       VALIDATION_LEDS_OBSERVE_ONLY));
 #endif /* CONFIG_INFUSE_VALIDATION_LEDS_PWM */
 
-	k_sem_give(&task_complete);
 	return 0;
 }
 
@@ -473,16 +385,10 @@ static int leds_validator(void *a, void *b, void *c)
 		DT_FOREACH_CHILD_STATUS_OKAY_SEP(DT_ALIAS(led_controller0), LED_DT_SPEC_GET, (,))};
 	/* clang-format on */
 
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 
-	if (infuse_validation_leds_controller(leds, ARRAY_SIZE(leds),
-					      VALIDATION_LEDS_OBSERVE_ONLY) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_done(infuse_validation_leds_controller(
+		leds, ARRAY_SIZE(leds), VALIDATION_LEDS_OBSERVE_ONLY));
 	return 0;
 }
 
@@ -500,14 +406,8 @@ static int bt_validator(void *a, void *b, void *c)
 	flags |= VALIDATION_BLUETOOTH_LEGACY_ADV_TX;
 #endif /* DT_NODE_EXISTS(DT_COMPAT_GET_ANY_STATUS_OKAY(embeint_epacket_bt_adv)) */
 
-	atomic_inc(&validators_registered);
-	if (infuse_validation_bluetooth(flags) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_bluetooth(flags));
 	return 0;
 }
 
@@ -547,18 +447,17 @@ int main(void)
 	/* No API checking, just validate the device initialised correctly */
 	const struct device *charger = DEVICE_DT_GET(DT_ALIAS(charger0));
 
-	atomic_inc(&validators_registered);
+	validation_sample_test_start();
 	VALIDATION_REPORT_INFO("CHARGER", "DEV=%s", charger->name);
 
 	if (device_is_ready(charger)) {
 		VALIDATION_REPORT_INFO("CHARGER", "Device ready");
 		VALIDATION_REPORT_PASS("CHARGER", "DEV=%s", charger->name);
-		atomic_inc(&validators_passed);
+		validation_sample_test_done(0);
 	} else {
 		VALIDATION_REPORT_ERROR("CHARGER", "Device not ready");
-		atomic_inc(&validators_failed);
+		validation_sample_test_done(-ENODEV);
 	}
-	atomic_inc(&validators_complete);
 #endif /* DT_NODE_HAS_STATUS_OKAY(DT_ALIAS(charger0)) */
 
 	/* Delay to allow other tests to register */
@@ -570,14 +469,8 @@ int main(void)
 	if (IS_ENABLED(CONFIG_VALIDATION_DRIVER_TESTS)) {
 		nrf_modem_tests |= VALIDATION_NRF_MODEM_LTE_SCAN;
 	}
-	atomic_inc(&validators_registered);
-	if (infuse_validation_nrf_modem(nrf_modem_tests) == 0) {
-		atomic_inc(&validators_passed);
-	} else {
-		atomic_inc(&validators_failed);
-	}
-	atomic_inc(&validators_complete);
-	k_sem_give(&task_complete);
+	validation_sample_test_start();
+	validation_sample_test_done(infuse_validation_nrf_modem(nrf_modem_tests));
 #endif /* CONFIG_NRF_MODEM_LIB */
 
 	for (;;) {
