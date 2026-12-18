@@ -199,7 +199,7 @@ html_context = {
     "docs_title": docs_title,
     "is_release": is_release,
     "current_version": version,
-    "versions": (("latest", "/"),),
+    "versions": (("latest", "/latest/index.html" if reference_prefix else "/"),),
     "display_gh_links": True,
     "reference_links": {
         "Cloud API": "https://api.infuse-iot.com/docs",
