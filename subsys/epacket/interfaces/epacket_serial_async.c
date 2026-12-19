@@ -10,7 +10,9 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/sys/byteorder.h>
+#include <zephyr/pm/device.h>
 #include <zephyr/pm/device_runtime.h>
+#include <zephyr/pm/policy.h>
 
 #include <infuse/epacket/interface.h>
 #include <infuse/epacket/packet.h>
@@ -46,6 +48,26 @@ struct epacket_serial_data {
 #define RX_TIMEOUT_US (IS_ENABLED(CONFIG_UART_STM32) ? 0 : 500)
 
 LOG_MODULE_REGISTER(epacket_serial, CONFIG_EPACKET_SERIAL_LOG_LEVEL);
+
+/* Bytes arriving while the SoC is suspended are lost if the UART cannot wake
+ * the system (e.g. a STM32 LPUART clocked from PCLK in STOP modes). Unless the
+ * backend is marked as a `wakeup-source` in devicetree, block the suspend
+ * states while reception is enabled.
+ */
+static void rx_power_state_lock(const struct device *backend, bool lock)
+{
+	if (pm_device_wakeup_is_capable(backend)) {
+		/* UART is configured to receive in, and wake from, suspend states */
+		return;
+	}
+	if (lock) {
+		pm_policy_state_lock_get(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
+		pm_policy_state_lock_get(PM_STATE_SUSPEND_TO_RAM, PM_ALL_SUBSTATES);
+	} else {
+		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_IDLE, PM_ALL_SUBSTATES);
+		pm_policy_state_lock_put(PM_STATE_SUSPEND_TO_RAM, PM_ALL_SUBSTATES);
+	}
+}
 
 static int rx_start(const struct device *dev, struct epacket_serial_data *data)
 {
@@ -214,8 +236,10 @@ static int epacket_receive_control(const struct device *dev, bool enable)
 	if (enable) {
 		rc = pm_device_runtime_get(config->backend);
 		if (rc == 0) {
+			rx_power_state_lock(config->backend, true);
 			rc = rx_start(config->backend, data);
 			if (rc < 0) {
+				rx_power_state_lock(config->backend, false);
 				(void)pm_device_runtime_put(config->backend);
 			}
 		}
@@ -225,6 +249,7 @@ static int epacket_receive_control(const struct device *dev, bool enable)
 	} else {
 		rc = uart_rx_disable(config->backend);
 		(void)pm_device_runtime_put(config->backend);
+		rx_power_state_lock(config->backend, false);
 	}
 
 	return rc;
