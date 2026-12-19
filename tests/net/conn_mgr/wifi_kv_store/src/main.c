@@ -6,6 +6,7 @@
  * SPDX-License-Identifier: FSL-1.1-ALv2
  */
 
+#include <string.h>
 #include <time.h>
 
 #include <zephyr/ztest.h>
@@ -395,6 +396,135 @@ ZTEST(wifi_kv_store, test_mac_address)
 	k_sleep(K_MSEC(10));
 }
 
+static void region_connect_cycle(struct net_if *iface)
+{
+	/* Connect to the network */
+	conn_mgr_all_if_up(true);
+	conn_mgr_all_if_connect(true);
+	k_sleep(K_SECONDS(1));
+	validate_connected(iface);
+
+	/* Turn off all interfaces */
+	conn_mgr_all_if_disconnect(true);
+	/* Delay required due to the instantaneous behaviour of posix */
+	k_sleep(K_MSEC(10));
+	conn_mgr_all_if_down(true);
+	k_sleep(K_MSEC(10));
+}
+
+ZTEST(wifi_kv_store, test_region_matches_driver)
+{
+	KV_STRING_CONST(ssid, CONFIG_WIFI_SIM_AP_SSID);
+	KV_STRING_CONST(psk, CONFIG_WIFI_SIM_AP_PSK);
+	struct net_if *iface = net_if_get_first_wifi();
+	KV_KEY_TYPE(KV_KEY_WIFI_REGION) region;
+	char current[WIFI_COUNTRY_CODE_LEN];
+	uint32_t set_count = wifi_sim_region_set_count();
+
+	validate_initial(iface);
+
+	/* Configure the region the driver is already using */
+	wifi_sim_region_get(current);
+	memcpy(region.country_code, current, sizeof(current));
+	zassert_equal(sizeof(region), KV_STORE_WRITE(KV_KEY_WIFI_REGION, &region));
+	zassert_equal(sizeof(ssid), kv_store_write(KV_KEY_WIFI_SSID, &ssid, sizeof(ssid)));
+	zassert_equal(sizeof(psk), kv_store_write(KV_KEY_WIFI_PSK, &psk, sizeof(psk)));
+	k_sleep(K_MSEC(200));
+
+	/* Region should not be set again */
+	region_connect_cycle(iface);
+	zassert_equal(set_count, wifi_sim_region_set_count());
+	wifi_sim_region_get(current);
+	zassert_mem_equal(region.country_code, current, sizeof(current));
+}
+
+ZTEST(wifi_kv_store, test_region_change)
+{
+	KV_STRING_CONST(ssid, CONFIG_WIFI_SIM_AP_SSID);
+	KV_STRING_CONST(psk, CONFIG_WIFI_SIM_AP_PSK);
+	struct net_if *iface = net_if_get_first_wifi();
+	KV_KEY_TYPE(KV_KEY_WIFI_REGION) region;
+	char current[WIFI_COUNTRY_CODE_LEN];
+	uint32_t set_count = wifi_sim_region_set_count();
+
+	validate_initial(iface);
+
+	/* Configure a region different to the current one */
+	wifi_sim_region_get(current);
+	memcpy(region.country_code, memcmp(current, "US", 2) == 0 ? "NZ" : "US", 2);
+	zassert_equal(sizeof(region), KV_STORE_WRITE(KV_KEY_WIFI_REGION, &region));
+	zassert_equal(sizeof(ssid), kv_store_write(KV_KEY_WIFI_SSID, &ssid, sizeof(ssid)));
+	zassert_equal(sizeof(psk), kv_store_write(KV_KEY_WIFI_PSK, &psk, sizeof(psk)));
+	k_sleep(K_MSEC(200));
+
+	/* Region applied before connecting */
+	region_connect_cycle(iface);
+	zassert_equal(set_count + 1, wifi_sim_region_set_count());
+	wifi_sim_region_get(current);
+	zassert_mem_equal(region.country_code, current, sizeof(current));
+
+	/* Region is not set again on subsequent connections */
+	region_connect_cycle(iface);
+	zassert_equal(set_count + 1, wifi_sim_region_set_count());
+
+	/* Persistent connection */
+	conn_mgr_if_set_flag(iface, CONN_MGR_IF_PERSISTENT, true);
+	conn_mgr_all_if_up(true);
+	conn_mgr_all_if_connect(true);
+	k_sleep(K_SECONDS(1));
+	validate_connected(iface);
+
+	/* Changing the region while connected reconnects with the new region */
+	memcpy(region.country_code, "JP", 2);
+	zassert_equal(sizeof(region), KV_STORE_WRITE(KV_KEY_WIFI_REGION, &region));
+	k_sleep(K_SECONDS(2));
+	validate_connected(iface);
+	zassert_equal(set_count + 2, wifi_sim_region_set_count());
+	wifi_sim_region_get(current);
+	zassert_mem_equal("JP", current, sizeof(current));
+
+	/* Turn off all interfaces */
+	conn_mgr_all_if_disconnect(true);
+	/* Delay required due to the instantaneous behaviour of posix */
+	k_sleep(K_MSEC(10));
+	conn_mgr_all_if_down(true);
+	k_sleep(K_MSEC(10));
+}
+
+ZTEST(wifi_kv_store, test_region_invalid)
+{
+	KV_STRING_CONST(ssid, CONFIG_WIFI_SIM_AP_SSID);
+	KV_STRING_CONST(psk, CONFIG_WIFI_SIM_AP_PSK);
+	struct net_if *iface = net_if_get_first_wifi();
+	KV_KEY_TYPE(KV_KEY_WIFI_REGION) region = {.country_code = {'a', '1'}};
+	char before[WIFI_COUNTRY_CODE_LEN];
+	char after[WIFI_COUNTRY_CODE_LEN];
+	uint32_t set_count = wifi_sim_region_set_count();
+
+	validate_initial(iface);
+	wifi_sim_region_get(before);
+
+	zassert_equal(sizeof(region), KV_STORE_WRITE(KV_KEY_WIFI_REGION, &region));
+	zassert_equal(sizeof(ssid), kv_store_write(KV_KEY_WIFI_SSID, &ssid, sizeof(ssid)));
+	zassert_equal(sizeof(psk), kv_store_write(KV_KEY_WIFI_PSK, &psk, sizeof(psk)));
+	k_sleep(K_MSEC(200));
+
+	/* Connection timeout is 4 seconds */
+	zassert_equal(0, conn_mgr_if_set_timeout(iface, 4));
+
+	/* Turn on all interfaces */
+	conn_mgr_all_if_up(true);
+	conn_mgr_all_if_connect(true);
+
+	/* Region rejected, connection not attempted and timed out immediately */
+	k_sleep(K_SECONDS(1));
+	zassert_equal(set_count + 1, wifi_sim_region_set_count());
+	zassert_false(net_if_is_admin_up(iface));
+	zassert_false(net_if_is_carrier_ok(iface));
+	wifi_sim_region_get(after);
+	zassert_mem_equal(before, after, sizeof(before));
+}
+
 static void test_before(void *fixture)
 {
 	struct net_if *iface = net_if_get_first_wifi();
@@ -405,6 +535,7 @@ static void test_before(void *fixture)
 	conn_mgr_if_set_timeout(iface, CONN_MGR_IF_NO_TIMEOUT);
 	kv_store_delete(KV_KEY_WIFI_SSID);
 	kv_store_delete(KV_KEY_WIFI_PSK);
+	kv_store_delete(KV_KEY_WIFI_REGION);
 }
 
 ZTEST_SUITE(wifi_kv_store, NULL, NULL, test_before, NULL, NULL);

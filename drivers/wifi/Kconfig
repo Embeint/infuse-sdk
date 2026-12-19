@@ -21,6 +21,13 @@ config WIFI_SIM_AP_SAE
 	  SAE password and management frame protection required, as for WiFi HaLow networks.
 	  Otherwise connections require WPA2-PSK security.
 
+config WIFI_SIM_REGION
+	string "Regulatory domain of the simulated device at boot"
+	default "AU"
+	help
+	  ISO/IEC 3166-1 alpha-2 country code. Requests to set a regulatory domain
+	  are rejected unless the country code is two upper-case letters.
+
 config WIFI_SIM_IF_AUTO_START
 	bool "Automatically start the interface"
 
