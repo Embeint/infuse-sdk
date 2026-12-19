@@ -40,6 +40,10 @@ static bool connection_requested;
 static bool did_conn_timeout;
 static bool manual_disconnect;
 static bool is_connected;
+#ifdef CONFIG_KV_STORE_KEY_WIFI_REGION
+/* Regulatory domain last applied to the interface (empty if unknown) */
+static char region_applied[WIFI_COUNTRY_CODE_LEN];
+#endif /* CONFIG_KV_STORE_KEY_WIFI_REGION */
 
 #ifdef CONFIG_CONN_MGR_WIFI_KV_STORE_PRECOMPUTE_PBKDF2
 
@@ -91,6 +95,64 @@ static void wpa_supp_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
 	}
 }
 #endif /* CONFIG_WIFI_NM_WPA_SUPPLICANT */
+
+#ifdef CONFIG_KV_STORE_KEY_WIFI_REGION
+/* Apply the stored regulatory domain to the interface, if any */
+static int region_apply(void)
+{
+	KV_KEY_TYPE(KV_KEY_WIFI_REGION) region;
+	struct wifi_reg_domain domain = {0};
+	int rc;
+
+	if (KV_STORE_READ(KV_KEY_WIFI_REGION, &region) != sizeof(region)) {
+		/* No region configured, driver default applies */
+		return 0;
+	}
+	if (memcmp(region.country_code, region_applied, WIFI_COUNTRY_CODE_LEN) == 0) {
+		return 0;
+	}
+
+	/* Setting the region can be expensive (e.g. Morse Micro reboots the chip), skip it if
+	 * the driver is already using the requested region. Not all drivers support querying
+	 * the region without a channel buffer, so failures are not fatal.
+	 */
+	domain.oper = WIFI_MGMT_GET;
+	rc = net_mgmt(NET_REQUEST_WIFI_REG_DOMAIN, wifi_if, &domain, sizeof(domain));
+	if (rc == -ENOTSUP) {
+		LOG_WRN("Regulatory domain not supported by driver");
+		return 0;
+	}
+	if ((rc == 0) &&
+	    (memcmp(region.country_code, domain.country_code, WIFI_COUNTRY_CODE_LEN) == 0)) {
+		memcpy(region_applied, region.country_code, WIFI_COUNTRY_CODE_LEN);
+		return 0;
+	}
+
+	LOG_INF("Setting regulatory domain to '%.2s'", region.country_code);
+	memset(&domain, 0x00, sizeof(domain));
+	domain.oper = WIFI_MGMT_SET;
+	memcpy(domain.country_code, region.country_code, WIFI_COUNTRY_CODE_LEN);
+	rc = net_mgmt(NET_REQUEST_WIFI_REG_DOMAIN, wifi_if, &domain, sizeof(domain));
+	if (rc < 0) {
+		LOG_ERR("Failed to set regulatory domain '%.2s' (%d)", region.country_code, rc);
+		/* Driver state is unknown after a failure */
+		memset(region_applied, 0x00, sizeof(region_applied));
+		return rc;
+	}
+	memcpy(region_applied, region.country_code, WIFI_COUNTRY_CODE_LEN);
+	return 0;
+}
+#endif /* CONFIG_KV_STORE_KEY_WIFI_REGION */
+
+static void conn_config_invalid(void)
+{
+	if (conn_mgr_if_get_timeout(wifi_if) > CONN_MGR_IF_NO_TIMEOUT) {
+		/* Cancel the timeout worker that was started */
+		k_work_cancel_delayable(&conn_timeout);
+		/* Notify stack of timeout */
+		net_mgmt_event_notify(NET_EVENT_CONN_IF_TIMEOUT, wifi_if);
+	}
+}
 
 static void conn_create_worker(struct k_work *work)
 {
@@ -144,14 +206,16 @@ static void conn_create_worker(struct k_work *work)
 	params.channel = WIFI_CHANNEL_ANY;
 	if (kv_store_read(KV_KEY_WIFI_SSID, &wifi_ssid, sizeof(wifi_ssid)) <= 0) {
 		LOG_WRN("No WiFi SSID");
-		if (conn_mgr_if_get_timeout(wifi_if) > CONN_MGR_IF_NO_TIMEOUT) {
-			/* Cancel the timeout worker that was started */
-			k_work_cancel_delayable(&conn_timeout);
-			/* Notify stack of timeout */
-			net_mgmt_event_notify(NET_EVENT_CONN_IF_TIMEOUT, wifi_if);
-		}
+		conn_config_invalid();
 		return;
 	}
+#ifdef CONFIG_KV_STORE_KEY_WIFI_REGION
+	if (region_apply() < 0) {
+		/* Connecting with an unknown regulatory domain is not permitted */
+		conn_config_invalid();
+		return;
+	}
+#endif /* CONFIG_KV_STORE_KEY_WIFI_REGION */
 	params.ssid = wifi_ssid.ssid.value;
 	params.ssid_length = wifi_ssid.ssid.value_num - 1;
 	if (kv_store_read(KV_KEY_WIFI_PSK, &wifi_psk, sizeof(wifi_psk)) <= 0) {
@@ -429,6 +493,9 @@ static void kv_value_changed(uint16_t key, const void *data, size_t data_len, vo
 #endif /* CONFIG_CONN_MGR_WIFI_KV_STORE_PRECOMPUTE_PBKDF2 */
 		__fallthrough;
 	case KV_KEY_WIFI_CHANNELS:
+#ifdef CONFIG_KV_STORE_KEY_WIFI_REGION
+	case KV_KEY_WIFI_REGION:
+#endif /* CONFIG_KV_STORE_KEY_WIFI_REGION */
 		LOG_INF("Configuration changed (%d %s)", key, data ? "updated" : "deleted");
 		/* Reset cached band/channel info */
 		last_band = WIFI_FREQ_BAND_UNKNOWN;

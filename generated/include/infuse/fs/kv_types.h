@@ -340,6 +340,12 @@ struct kv_wifi_mac {
 	uint8_t mac[6];
 } __packed;
 
+/** WiFi regulatory domain */
+struct kv_wifi_region {
+	/** ISO/IEC 3166-1 alpha-2 country code (e.g. AU, US) */
+	char country_code[2];
+} __packed;
+
 /** URL of the NTP server to use for time synchronisation */
 struct kv_ntp_server_url {
 	/** NTP server URL */
@@ -697,6 +703,8 @@ enum kv_builtin_id {
 	KV_KEY_WIFI_CHANNELS = 22,
 	/** WiFi interface MAC address */
 	KV_KEY_WIFI_MAC = 23,
+	/** WiFi regulatory domain */
+	KV_KEY_WIFI_REGION = 24,
 	/** URL of the NTP server to use for time synchronisation */
 	KV_KEY_NTP_SERVER_URL = 30,
 	/** ePacket UDP server hostname (set from INFUSE_SECURITY_CLOUD_CONFIG_FILE) */
@@ -792,6 +800,7 @@ enum kv_builtin_size {
 	_KV_KEY_NETWORK_ID_PRIMARY_SIZE = sizeof(struct kv_network_id_primary),
 	_KV_KEY_NETWORK_ID_SECONDARY_SIZE = sizeof(struct kv_network_id_secondary),
 	_KV_KEY_WIFI_MAC_SIZE = sizeof(struct kv_wifi_mac),
+	_KV_KEY_WIFI_REGION_SIZE = sizeof(struct kv_wifi_region),
 	_KV_KEY_EPACKET_UDP_PORT_SIZE = sizeof(struct kv_epacket_udp_port),
 	_KV_KEY_LTE_MODEM_IMEI_SIZE = sizeof(struct kv_lte_modem_imei),
 	_KV_KEY_LTE_NETWORKING_MODES_SIZE = sizeof(struct kv_lte_networking_modes),
@@ -836,6 +845,7 @@ enum kv_builtin_size {
 #define _KV_KEY_WIFI_PSK_TYPE struct kv_wifi_psk
 #define _KV_KEY_WIFI_CHANNELS_TYPE struct kv_wifi_channels
 #define _KV_KEY_WIFI_MAC_TYPE struct kv_wifi_mac
+#define _KV_KEY_WIFI_REGION_TYPE struct kv_wifi_region
 #define _KV_KEY_NTP_SERVER_URL_TYPE struct kv_ntp_server_url
 #define _KV_KEY_EPACKET_UDP_URL_TYPE struct kv_epacket_udp_url
 #define _KV_KEY_EPACKET_UDP_PORT_TYPE struct kv_epacket_udp_port
@@ -902,6 +912,8 @@ enum kv_builtin_size {
 	IF_ENABLED(CONFIG_KV_STORE_KEY_WIFI_CHANNELS, \
 		   (1 +)) \
 	IF_ENABLED(CONFIG_KV_STORE_KEY_WIFI_MAC, \
+		   (1 +)) \
+	IF_ENABLED(CONFIG_KV_STORE_KEY_WIFI_REGION, \
 		   (1 +)) \
 	IF_ENABLED(CONFIG_KV_STORE_KEY_NTP_SERVER_URL, \
 		   (1 +)) \
@@ -1129,6 +1141,13 @@ static struct key_value_slot_definition _KV_SLOTS_ARRAY_DEFINE[] = {
 		.flags = KV_FLAGS_REFLECT | KV_FLAGS_READ_ONLY,
 	},
 #endif /* CONFIG_KV_STORE_KEY_WIFI_MAC */
+#ifdef CONFIG_KV_STORE_KEY_WIFI_REGION
+	{
+		.key = KV_KEY_WIFI_REGION,
+		.range = 1,
+		.flags = KV_FLAGS_REFLECT,
+	},
+#endif /* CONFIG_KV_STORE_KEY_WIFI_REGION */
 #ifdef CONFIG_KV_STORE_KEY_NTP_SERVER_URL
 	{
 		.key = KV_KEY_NTP_SERVER_URL,

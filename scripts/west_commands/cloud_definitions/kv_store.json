@@ -289,6 +289,15 @@
                 {"name": "mac", "type": "uint8_t", "num": 6, "description": "MAC address bytes", "display": {"fmt": "hex", "digits": 12}, "conversion": {"int": "big"}}
             ]
         },
+        "24": {
+            "name": "WIFI_REGION",
+            "description": "WiFi regulatory domain",
+            "reflect": true,
+            "default": "y if WIFI",
+            "fields": [
+                {"name": "country_code", "type": "char", "num": 2, "description": "ISO/IEC 3166-1 alpha-2 country code (e.g. AU, US)"}
+            ]
+        },
         "30": {
             "name": "NTP_SERVER_URL",
             "description": "URL of the NTP server to use for time synchronisation",

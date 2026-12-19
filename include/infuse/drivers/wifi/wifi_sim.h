@@ -12,6 +12,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include <zephyr/net/wifi_mgmt.h>
 
@@ -62,6 +63,22 @@ const struct wifi_scan_params *wifi_sim_scan_params_get(void);
  * @brief If currently connected to a network, disconnect
  */
 void wifi_sim_trigger_disconnect(void);
+
+/**
+ * @brief Get the current regulatory domain of the simulated device
+ *
+ * @param country_code Output ISO/IEC 3166-1 alpha-2 country code (not NULL terminated)
+ */
+void wifi_sim_region_get(char country_code[WIFI_COUNTRY_CODE_LEN]);
+
+/**
+ * @brief Get the number of regulatory domain set requests handled by the simulated device
+ *
+ * Requests that were rejected are included in the count.
+ *
+ * @return Number of @ref NET_REQUEST_WIFI_REG_DOMAIN set requests
+ */
+uint32_t wifi_sim_region_set_count(void);
 
 /**
  * @}

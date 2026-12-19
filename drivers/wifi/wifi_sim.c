@@ -34,6 +34,8 @@ struct wifi_sim_iface_data {
 	struct k_work disconnect;
 	struct net_if *iface;
 	scan_result_cb_t scan_cb;
+	char country_code[WIFI_COUNTRY_CODE_LEN];
+	uint32_t reg_domain_set_count;
 	const struct wifi_scan_result *scan_results;
 	size_t scan_result_count;
 	bool ap_in_range;
@@ -303,6 +305,43 @@ static int sim_wifi_disconnect(const struct device *dev, struct net_if *iface)
 	return 0;
 }
 
+static bool sim_wifi_country_code_valid(const char *country_code)
+{
+	for (int i = 0; i < WIFI_COUNTRY_CODE_LEN; i++) {
+		if ((country_code[i] < 'A') || (country_code[i] > 'Z')) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static int sim_wifi_reg_domain(const struct device *dev, struct net_if *iface,
+			       struct wifi_reg_domain *reg_domain)
+{
+	struct wifi_sim_iface_data *data = dev->data;
+
+	switch (reg_domain->oper) {
+	case WIFI_MGMT_GET:
+		memcpy(reg_domain->country_code, data->country_code, WIFI_COUNTRY_CODE_LEN);
+		reg_domain->num_channels = 0;
+		return 0;
+	case WIFI_MGMT_SET:
+		data->reg_domain_set_count++;
+		if (!sim_wifi_country_code_valid(reg_domain->country_code)) {
+			LOG_INF("Invalid region %.2s", reg_domain->country_code);
+			return -EINVAL;
+		}
+		if (data->connecting || data->connected) {
+			return -EBUSY;
+		}
+		LOG_INF("Region now %.2s", reg_domain->country_code);
+		memcpy(data->country_code, reg_domain->country_code, WIFI_COUNTRY_CODE_LEN);
+		return 0;
+	default:
+		return -EINVAL;
+	}
+}
+
 static void sim_wifi_init(struct net_if *iface)
 {
 	const struct device *dev = net_if_get_device(iface);
@@ -354,6 +393,7 @@ static int sim_wifi_dev_init(const struct device *dev)
 	struct wifi_sim_iface_data *data = dev->data;
 
 	data->ap_in_range = true;
+	memcpy(data->country_code, CONFIG_WIFI_SIM_REGION, WIFI_COUNTRY_CODE_LEN);
 	k_work_init(&data->power_up, sim_wifi_power_up_work);
 	k_work_init(&data->power_down, sim_wifi_power_down_work);
 	k_work_init_delayable(&data->scan, sim_wifi_scan_work);
@@ -373,6 +413,7 @@ static const struct wifi_mgmt_ops sim_wifi_mgmt = {
 	.scan = sim_wifi_scan,
 	.connect = sim_wifi_connect,
 	.disconnect = sim_wifi_disconnect,
+	.reg_domain = sim_wifi_reg_domain,
 };
 
 static const struct net_wifi_mgmt_offload sim_wifi_api = {
@@ -425,4 +466,20 @@ void wifi_sim_trigger_disconnect(void)
 		k_work_submit(&data->disconnect);
 		k_sleep(K_TICKS(1));
 	}
+}
+
+void wifi_sim_region_get(char country_code[WIFI_COUNTRY_CODE_LEN])
+{
+	const struct device *dev = &DEVICE_NAME_GET(sim_wifi_dev);
+	struct wifi_sim_iface_data *data = dev->data;
+
+	memcpy(country_code, data->country_code, WIFI_COUNTRY_CODE_LEN);
+}
+
+uint32_t wifi_sim_region_set_count(void)
+{
+	const struct device *dev = &DEVICE_NAME_GET(sim_wifi_dev);
+	struct wifi_sim_iface_data *data = dev->data;
+
+	return data->reg_domain_set_count;
 }
