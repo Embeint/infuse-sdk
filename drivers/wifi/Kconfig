@@ -25,3 +25,15 @@ config WIFI_SIM_IF_AUTO_START
 	bool "Automatically start the interface"
 
 endif # WIFI_SIM
+
+config WIFI_MORSEMICRO_KV_REGION
+	bool "Morse Micro boot region from the KV store"
+	depends on WIFI_MORSEMICRO
+	depends on KV_STORE_KEY_WIFI_REGION
+	default y
+	help
+	  Boot the Morse Micro transceiver into the regulatory domain stored in the
+	  WIFI_REGION KV key, falling back to CONFIG_WIFI_MORSEMICRO_REGION when the
+	  key is not present. This avoids the transceiver first booting into the
+	  build-time region and then rebooting when the connection manager applies
+	  the stored region.
