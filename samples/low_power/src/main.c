@@ -17,7 +17,7 @@ int main(void)
 {
 	for (;;) {
 		LOG_INF("Uptime: %6d seconds", k_uptime_seconds());
-		k_sleep(K_SECONDS(1));
+		k_sleep(K_SECONDS(30));
 	}
 	return 0;
 }

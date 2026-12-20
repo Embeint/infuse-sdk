@@ -1,0 +1,54 @@
+# A single 320x240 YUYV frame (153600 bytes), plus heap metadata and alignment padding
+configdefault VIDEO_BUFFER_POOL_NUM_MAX
+	default 1
+configdefault VIDEO_BUFFER_POOL_HEAP_SIZE
+	default 154624
+
+config HALOW_CAMERA_TRAP_RTP_ADDRESS
+	string "IPv4 destination for RTP video"
+	default "192.168.20.8"
+	help
+	  IPv4 address of the receiver or multicast group for the raw video stream.
+
+config HALOW_CAMERA_TRAP_RTP_PORT
+	int "UDP destination port for RTP video"
+	range 1 65535
+	default 5004
+
+config HALOW_CAMERA_TRAP_TEST_PATTERN
+	bool "Stream OV5640 color bars"
+	help
+	  Enable the sensor's built-in color bars for testing capture and RTP output.
+
+config HALOW_CAMERA_TRAP_SENSOR_STANDBY
+	bool "Stop the sensor between snapshots"
+	help
+	  Put the sensor in standby after each snapshot to reduce power consumption.
+	  When disabled, the sensor streams between DCMI snapshots. In standby mode,
+	  the sensor settling delay reduces the capture rate.
+
+if WIFI
+
+configdefault WIFI_MORSEMICRO_REGION
+	default "AU"
+
+config HALOW_CAMERA_TRAP_WIFI_SSID
+	string "WiFi network SSID"
+	help
+	  WiFi network to connect to, written to the KV store on boot.
+	  Leave empty to use the network already stored in the KV store.
+
+config HALOW_CAMERA_TRAP_WIFI_PSK
+	string "WiFi network pre-shared-key"
+	help
+	  Pre-shared-key of HALOW_CAMERA_TRAP_WIFI_SSID, written to the KV store on boot.
+	  Leave empty for an open network.
+
+endif # WIFI
+
+# Picolibc source builds are smaller
+choice PICOLIBC_SOURCE
+    default PICOLIBC_USE_MODULE
+endchoice
+
+source "Kconfig.zephyr"

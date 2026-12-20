@@ -1,0 +1,27 @@
+/*
+ * Copyright (c) 2026 Embeint Holdings Pty Ltd
+ * SPDX-License-Identifier: FSL-1.1-ALv2
+ *
+ * Enable the OV5640 camera on the 18-pin camera header (H13).
+ */
+
+#include <zephyr/dt-bindings/dma/stm32_dma.h>
+
+&ov5640 {
+	status = "okay";
+};
+
+/* Capture single frames on request instead of continuously streaming */
+&dcmi {
+	/* The Infuse snippet uses GPDMA1 channel 1 for LPUART1 RX. */
+	dmas = <&gpdma1 2 86 (STM32_DMA_PERIPH_TO_MEMORY |
+			      STM32_DMA_PERIPH_NO_INC | STM32_DMA_MEM_INC |
+			      STM32_DMA_PERIPH_32BITS | STM32_DMA_MEM_32BITS |
+			      STM32_DMA_PRIORITY_HIGH)>;
+	snapshot-mode;
+	status = "okay";
+};
+
+&mco1 {
+	status = "okay";
+};

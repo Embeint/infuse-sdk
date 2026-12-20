@@ -1,0 +1,17 @@
+sample:
+  description: Wi-Fi HaLow camera trap for Infuse-IoT
+  name: infuse_halow_camera_trap
+common:
+  tags:
+    - net
+    - video
+  build_only: true
+  required_snippets:
+    - infuse
+tests:
+  sample.net.halow_camera_trap:
+    sysbuild: true
+    platform_allow:
+      - mm8108_ekh05/stm32u585xx
+    integration_platforms:
+      - mm8108_ekh05/stm32u585xx
