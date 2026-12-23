@@ -16,8 +16,6 @@
 
 #include "common.h"
 
-#define DATA_LOGGER_DISK_ACCESS_MAX_WRAPS 254
-
 struct dl_disk_access_config {
 	struct data_logger_common_config common;
 	const char *disk;
@@ -35,9 +33,18 @@ static int logger_disk_access_write(const struct device *dev, uint32_t phy_block
 	const struct dl_disk_access_config *config = dev->config;
 	struct dl_disk_access_data *data = dev->data;
 
-	__ASSERT(mem_len == data->common.block_size, "Not full block");
-
 	LOG_DBG("Writing block: %08X", phy_block);
+
+	if (mem_len < data->common.block_size) {
+		/* Only pass markers are written short, pad to the sector size with the
+		 * erase value. Buffer use is serialised by the common lock.
+		 */
+		__ASSERT(data_type == INFUSE_DATA_LOGGER_PASS_MARKER, "Not full block");
+		memcpy(data->block_buffer, mem, mem_len);
+		memset(data->block_buffer + mem_len, data->common.erase_val,
+		       data->common.block_size - mem_len);
+		mem = data->block_buffer;
+	}
 
 	return disk_access_write(config->disk, mem, phy_block, 1);
 }
@@ -158,11 +165,21 @@ int logger_disk_access_init(const struct device *dev)
 		return rc;
 	}
 
+	if (sector_count < 2 * erase_blocks) {
+		LOG_ERR("Pass markers require at least two erase units");
+		return -EINVAL;
+	}
+	if (sector_size <
+	    sizeof(struct data_logger_persistent_block_header) + DATA_LOGGER_PASS_MARKER_MAX_LEN) {
+		LOG_ERR("Sector size too small for pass markers");
+		return -EINVAL;
+	}
+	data->common.pass_markers = true;
+
 	/* Setup common data structure */
 	data->common.physical_blocks = sector_count;
-	/* Limit wraps on large disks so the logical block count fits in 32 bits */
-	data->common.logical_blocks =
-		MIN((uint64_t)sector_count * DATA_LOGGER_DISK_ACCESS_MAX_WRAPS, UINT32_MAX);
+	/* Full wrap count recorded in pass markers, limited by the logical block counter */
+	data->common.logical_blocks = sector_count * (UINT32_MAX / sector_count);
 	data->common.block_size = sector_size;
 	data->common.erase_size = erase_blocks * sector_size;
 	data->common.erase_val = 0xFF;
