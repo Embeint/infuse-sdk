@@ -26,8 +26,11 @@ static void validate_loggers(uint32_t expected_flash, uint32_t expected_epacket)
 	const struct device *epacket_logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_udp));
 	struct data_logger_state state;
 
+	/* Pass markers precede the first and second data blocks (start of the first two erase
+	 * units)
+	 */
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(expected_flash, state.current_block);
+	zassert_equal(expected_flash + MIN(expected_flash, 2), state.current_block);
 	data_logger_get_state(epacket_logger, &state);
 	zassert_equal(expected_epacket, state.current_block);
 }

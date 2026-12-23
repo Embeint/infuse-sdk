@@ -115,10 +115,10 @@ ZTEST(rpc_command_annotate, test_annotate)
 	/* Flush to disk and expect TDF to have been logged */
 	tdf_data_logger_flush(TDF_DATA_LOGGER_FLASH);
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 
-	/* Read it back out and validate the data */
-	rc = data_logger_block_read(flash_logger, 0, 0, data_block, sizeof(data_block));
+	/* Read it back out (after the pass marker) and validate the data */
+	rc = data_logger_block_read(flash_logger, 1, 0, data_block, sizeof(data_block));
 	zassert_equal(0, rc);
 	zassert_equal(INFUSE_TDF, data_block[1]);
 	tdf_parse_start(&parse_state, data_block + 2, sizeof(data_block) - 2);

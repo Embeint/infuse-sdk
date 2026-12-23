@@ -279,8 +279,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_state)
 	const struct device *flash_logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_flash));
 	struct rpc_data_logger_state_response *response;
 	struct net_buf *rsp;
+	struct data_logger_state state;
 	uint64_t logged = 0;
-	uint32_t earliest;
 	int rc;
 
 	zassert_true(device_is_ready(flash_logger));
@@ -302,14 +302,18 @@ ZTEST(rpc_command_data_logger, test_data_logger_state)
 					       RPC_ID_DATA_LOGGER_STATE);
 		rsp = expect_rpc_response(10, RPC_ID_DATA_LOGGER_STATE, 0);
 		response = (void *)rsp->data;
+		/* Block counts include pass marker blocks */
+		data_logger_get_state(flash_logger, &state);
 		zassert_equal(0, response->boot_block);
 		zassert_equal(logged, response->bytes_logged);
-		zassert_equal(i + 1, response->current_block);
+		zassert_equal(state.current_block, response->current_block);
+		zassert_equal(state.earliest_block, response->earliest_block);
 		zassert_equal(k_uptime_seconds(), response->uptime);
-		earliest = response->earliest_block;
 		net_buf_unref(rsp);
 	}
-	zassert_equal(32 - 8, earliest);
+	/* 6 data blocks per pass (2 pass markers), 32 data blocks end in the 6th pass */
+	zassert_equal(44, state.current_block);
+	zassert_equal(44 - 8, state.earliest_block);
 }
 
 ZTEST(rpc_command_data_logger, test_data_logger_read_invalid)
@@ -432,8 +436,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read)
 	const struct device *flash_logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_flash));
 	int rc;
 
-	/* Write 8 blocks */
-	for (int i = 0; i < 8; i++) {
+	/* Fill the logger (6 data blocks and 2 pass markers) */
+	for (int i = 0; i < 6; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -452,8 +456,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read_disconnect)
 	const struct device *flash_logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_flash));
 	int rc;
 
-	/* Write 8 blocks */
-	for (int i = 0; i < 8; i++) {
+	/* Fill the logger (6 data blocks and 2 pass markers) */
+	for (int i = 0; i < 6; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -556,8 +560,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read_available)
 	const struct device *flash_logger = DEVICE_DT_GET(DT_NODELABEL(data_logger_flash));
 	int rc;
 
-	/* Write 8 blocks */
-	for (int i = 0; i < 8; i++) {
+	/* Fill the logger (6 data blocks and 2 pass markers) */
+	for (int i = 0; i < 6; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -571,8 +575,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read_available)
 	run_logger_read_available(62, 2, UINT32_MAX, 0, 3072);
 	run_logger_read_available(64, 8, 4, 0, 0);
 
-	/* Write 2 more blocks, which will result in erases */
-	for (int i = 0; i < 2; i++) {
+	/* Write a block, preceded by a pass marker, which will result in erases */
+	for (int i = 0; i < 1; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -670,8 +674,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read_chunks)
 	};
 	int rc;
 
-	/* Write 8 blocks */
-	for (int i = 0; i < 8; i++) {
+	/* Fill the logger (6 data blocks and 2 pass markers) */
+	for (int i = 0; i < 6; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -686,8 +690,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_read_chunks)
 	run_logger_read_chunks(62, 2, chunks + 2, 0, 2517);
 	run_logger_read_chunks(63, 1, chunks + 3, 0, 512);
 
-	/* Write 2 more blocks, which will result in erases */
-	for (int i = 0; i < 2; i++) {
+	/* Write a block, preceded by a pass marker, which will result in erases */
+	for (int i = 0; i < 1; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -805,8 +809,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_erase)
 	struct net_buf *rsp;
 	int rc;
 
-	/* Write 8 blocks */
-	for (int i = 0; i < 8; i++) {
+	/* Fill the logger (6 data blocks and 2 pass markers) */
+	for (int i = 0; i < 6; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
 					     sizeof(data_block));
@@ -817,7 +821,7 @@ ZTEST(rpc_command_data_logger, test_data_logger_erase)
 	data_logger_get_state(flash_logger, &state);
 	zassert_equal(0, state.boot_block);
 	zassert_equal(8, state.current_block);
-	zassert_equal(8 * 512, state.bytes_logged);
+	zassert_equal(6 * 512, state.bytes_logged);
 
 	/* Erase request */
 	send_data_logger_erase_command(0x1235, RPC_ENUM_DATA_LOGGER_FLASH_ONBOARD, 0x01);
@@ -830,9 +834,9 @@ ZTEST(rpc_command_data_logger, test_data_logger_erase)
 	data_logger_get_state(flash_logger, &state);
 	zassert_equal(0, state.boot_block);
 	zassert_equal(0, state.current_block);
-	zassert_equal(8 * 512, state.bytes_logged);
+	zassert_equal(6 * 512, state.bytes_logged);
 
-	/* Write some more blocks */
+	/* Write some more blocks, with pass markers at blocks 0 and 2 */
 	for (int i = 0; i < 5; i++) {
 		sys_rand_get(data_block, sizeof(data_block));
 		rc = data_logger_block_write(flash_logger, INFUSE_TDF, data_block,
@@ -841,8 +845,8 @@ ZTEST(rpc_command_data_logger, test_data_logger_erase)
 	}
 	data_logger_get_state(flash_logger, &state);
 	zassert_equal(0, state.boot_block);
-	zassert_equal(5, state.current_block);
-	zassert_equal(13 * 512, state.bytes_logged);
+	zassert_equal(7, state.current_block);
+	zassert_equal(11 * 512, state.bytes_logged);
 }
 
 ZTEST(rpc_command_data_logger, test_tdf_data_logger_flush)
@@ -880,8 +884,9 @@ ZTEST(rpc_command_data_logger, test_tdf_data_logger_flush)
 	zassert_equal(1, response->num);
 	zassert_equal(TDF_DATA_LOGGER_FLASH, response->flushed[0].logger);
 	zassert_equal(3 + sizeof(test_tdf), response->flushed[0].num);
+	/* Pass marker precedes the first block */
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 	net_buf_unref(rsp);
 
 	/* Flush again, no change */
@@ -893,7 +898,7 @@ ZTEST(rpc_command_data_logger, test_tdf_data_logger_flush)
 	zassert_equal(TDF_DATA_LOGGER_FLASH, response->flushed[0].logger);
 	zassert_equal(0, response->flushed[0].num);
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 	net_buf_unref(rsp);
 
 	/* Pend again, not flushed */
@@ -909,8 +914,9 @@ ZTEST(rpc_command_data_logger, test_tdf_data_logger_flush)
 	zassert_equal(1, response->num);
 	zassert_equal(TDF_DATA_LOGGER_FLASH, response->flushed[0].logger);
 	zassert_equal(2 * (3 + sizeof(test_tdf)), response->flushed[0].num);
+	/* Pass marker at the start of the second erase unit */
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(2, state.current_block);
+	zassert_equal(4, state.current_block);
 	net_buf_unref(rsp);
 
 	/* Multiple existing loggers */
@@ -925,7 +931,7 @@ ZTEST(rpc_command_data_logger, test_tdf_data_logger_flush)
 	zassert_equal(TDF_DATA_LOGGER_SERIAL, response->flushed[1].logger);
 	zassert_equal(0, response->flushed[1].num);
 	data_logger_get_state(flash_logger, &state);
-	zassert_equal(3, state.current_block);
+	zassert_equal(5, state.current_block);
 	net_buf_unref(rsp);
 }
 

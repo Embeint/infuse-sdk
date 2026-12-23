@@ -33,15 +33,15 @@ ZTEST(data_logger_write_offload, test_non_queued_default)
 	zassert_equal(-ENOENT,
 		      data_logger_block_read(logger, 0, 0, output_buffer, state.block_size));
 
-	/* Wait for write to complete */
+	/* Wait for write to complete, block is preceded by a pass marker */
 	k_sleep(K_MSEC(10));
 	data_logger_get_state(logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 
 	/* Validate block was eventually written */
 	struct data_logger_persistent_block_header *hdr = (void *)output_buffer;
 
-	zassert_equal(0, data_logger_block_read(logger, 0, 0, output_buffer, state.block_size));
+	zassert_equal(0, data_logger_block_read(logger, 1, 0, output_buffer, state.block_size));
 	zassert_equal(0x23, hdr->block_type);
 
 	/* Write a bunch of blocks to ensure queuing mechanism works properly and blocks not lost */
@@ -49,13 +49,13 @@ ZTEST(data_logger_write_offload, test_non_queued_default)
 		zassert_equal(0, data_logger_block_write(logger, 0x24 + i, input_buffer,
 							 state.block_size));
 	}
-	/* Wait for writes to complete */
+	/* Wait for writes to complete, second pass marker at block 2 */
 	k_sleep(K_MSEC(10));
 	data_logger_get_state(logger, &state);
-	zassert_equal(16, state.current_block);
+	zassert_equal(18, state.current_block);
 
 	for (int i = 0; i < 15; i++) {
-		zassert_equal(0, data_logger_block_read(logger, 1 + i, 0, output_buffer,
+		zassert_equal(0, data_logger_block_read(logger, 3 + i, 0, output_buffer,
 							state.block_size));
 		zassert_equal(0x24 + i, hdr->block_type);
 	}

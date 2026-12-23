@@ -8,6 +8,8 @@
 
 #define DT_DRV_COMPAT embeint_data_logger_flash_map
 
+#include <string.h>
+
 #include <zephyr/device.h>
 #include <zephyr/drivers/flash.h>
 #include <zephyr/storage/flash_map.h>
@@ -18,8 +20,6 @@
 
 #include "common.h"
 
-#define DATA_LOGGER_FLASH_MAP_MAX_WRAPS 254
-
 struct dl_flash_map_config {
 	struct data_logger_common_config common;
 	uint32_t physical_blocks;
@@ -27,6 +27,8 @@ struct dl_flash_map_config {
 	uint16_t max_block_size;
 	uint8_t block_addr_shift;
 	uint8_t flash_area_id;
+	/* Buffer for padding short writes, only for loggers requiring full block writes */
+	uint8_t *pad_buffer;
 };
 struct dl_flash_map_data {
 	struct data_logger_common_data common;
@@ -42,6 +44,17 @@ static int logger_flash_map_write(const struct device *dev, uint32_t phy_block,
 
 	/* Data type already encoded into the mem buffer */
 	ARG_UNUSED(data_type);
+
+	if ((config->pad_buffer != NULL) && (mem_len < config->max_block_size)) {
+		/* Only pass markers are written short, pad to the block size with the
+		 * erase value. Buffer use is serialised by the common lock.
+		 */
+		memcpy(config->pad_buffer, mem, mem_len);
+		memset(config->pad_buffer + mem_len, data->common.erase_val,
+		       config->max_block_size - mem_len);
+		mem = config->pad_buffer;
+		mem_len = config->max_block_size;
+	}
 
 	return flash_area_write(data->area, offset, mem, mem_len);
 }
@@ -143,7 +156,10 @@ int logger_flash_map_init(const struct device *dev)
 
 	/* Setup common data structure */
 	data->common.physical_blocks = config->physical_blocks;
-	data->common.logical_blocks = config->physical_blocks * DATA_LOGGER_FLASH_MAP_MAX_WRAPS;
+	data->common.pass_markers = true;
+	/* Full wrap count recorded in pass markers, limited by the logical block counter */
+	data->common.logical_blocks =
+		config->physical_blocks * (UINT32_MAX / config->physical_blocks);
 	data->common.block_size = config->max_block_size;
 	data->common.erase_size = config->erase_size;
 	data->common.erase_val = 0xFF;
@@ -179,9 +195,17 @@ const struct data_logger_api data_logger_flash_map_api = {
 
 #define DATA_LOGGER_DEFINE(inst)                                                                   \
 	BUILD_ASSERT(IS_POWER_OF_TWO(DT_INST_PROP(inst, block_size)));                             \
+	BUILD_ASSERT(DT_REG_SIZE(DT_INST_PROP(inst, partition)) >= 2 * DL_ERASE_SIZE(inst),        \
+		     "Pass markers require at least two erase units");                             \
+	BUILD_ASSERT(DT_INST_PROP(inst, block_size) >=                                             \
+			     sizeof(struct data_logger_persistent_block_header) +                      \
+				     DATA_LOGGER_PASS_MARKER_MAX_LEN,                                  \
+		     "Block size too small for pass markers");                                     \
 	BUILD_ASSERT(DL_ERASE_SIZE(inst) % DT_INST_PROP(inst, block_size) == 0,                    \
 		     "Erase size must be a multiple of the block size");                           \
 	COMMON_CONFIG_PRE(inst);                                                                   \
+	IF_ENABLED(DT_INST_PROP(inst, full_block_write),                                           \
+		   (static uint8_t pad_buffer##inst[DT_INST_PROP(inst, block_size)] __aligned(4);)) \
 	static struct dl_flash_map_config config##inst = {                                         \
 		.common = COMMON_CONFIG_INIT(inst, DT_INST_PROP(inst, full_block_write), false,    \
 					     sizeof(uint32_t)),                                    \
@@ -191,6 +215,8 @@ const struct data_logger_api data_logger_flash_map_api = {
 		.erase_size = DL_ERASE_SIZE(inst),                                                 \
 		.max_block_size = DT_INST_PROP(inst, block_size),                                  \
 		.block_addr_shift = LOG2(DT_INST_PROP(inst, block_size)),                          \
+		.pad_buffer = COND_CODE_1(DT_INST_PROP(inst, full_block_write),                    \
+					  (pad_buffer##inst), (NULL)),                             \
 	};                                                                                         \
 	static struct dl_flash_map_data data##inst;                                                \
 	PM_DEVICE_DT_INST_DEFINE(inst, flash_map_pm_control);                                      \

@@ -46,8 +46,9 @@ ZTEST(tdf_data_logger_flash, test_standard)
 	/* Flush logger */
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_true(rc > 0);
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 }
 
 ZTEST(tdf_data_logger_flash, test_multi)
@@ -75,8 +76,9 @@ ZTEST(tdf_data_logger_flash, test_multi)
 	rc = tdf_data_logger_log_array_dev(tdf_logger, TDF_RANDOM, 6, 25, 0, 0, tdf_data);
 	zassert_equal(0, rc);
 
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 }
 
 static void log_400(const struct device *tdf_logger)
@@ -109,17 +111,18 @@ ZTEST(tdf_data_logger_flash, test_auto_flush)
 
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_true(rc > 0);
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 
-	/* 507 through 510 should auto flush */
+	/* 507 through 510 should auto flush, the first preceded by a pass marker */
 	for (int i = 0; i < 4; i++) {
 		log_400(tdf_logger);
 
 		rc = tdf_data_logger_log_dev(tdf_logger, TDF_RANDOM, 104 + i, 0, tdf_data);
 		zassert_equal(0, rc);
 		data_logger_get_state(data_logger, &state);
-		zassert_equal(2 + i, state.current_block);
+		zassert_equal(4 + i, state.current_block);
 	}
 }
 

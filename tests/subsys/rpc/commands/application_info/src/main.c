@@ -100,7 +100,8 @@ ZTEST(rpc_command_application_info, test_basic)
 	zassert_equal(0, rsp->len - sizeof(*response));
 
 	zassert_equal(k_uptime_seconds(), response->uptime);
-	zassert_equal(1, response->data_blocks_internal);
+	/* Block preceded by a pass marker */
+	zassert_equal(2, response->data_blocks_internal);
 	net_buf_unref(rsp);
 }
 

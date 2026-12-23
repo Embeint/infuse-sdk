@@ -65,17 +65,18 @@ ZTEST(tdf_data_logger_remote, test_standard)
 	/* Flush logger */
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_true(rc > 0);
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 
 	/* Expected ID */
-	validate_tdf_remote(data_logger, 0, 0x800012345678ABCD);
+	validate_tdf_remote(data_logger, 1, 0x800012345678ABCD);
 
 	/* Flushing here shouldn't do anything */
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_equal(0, rc);
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 }
 
 ZTEST(tdf_data_logger_remote, test_id_change)
@@ -100,18 +101,20 @@ ZTEST(tdf_data_logger_remote, test_id_change)
 	/* Change the ID, data should now flush */
 	rc = tdf_data_logger_remote_id_set(tdf_logger, 0x12345678ABC0AAAA);
 	zassert_true(rc > 0);
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
-	validate_tdf_remote(data_logger, 0, 0x800012345678ABCD);
+	zassert_equal(2, state.current_block);
+	validate_tdf_remote(data_logger, 1, 0x800012345678ABCD);
 
 	/* Log more data and flush, ID on the block should be the new value */
 	rc = tdf_data_logger_log_dev(tdf_logger, TDF_RANDOM, 17, 0, tdf_data);
 	zassert_equal(0, rc);
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_true(rc > 0);
+	/* Block preceded by the second pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(2, state.current_block);
-	validate_tdf_remote(data_logger, 1, 0x12345678ABC0AAAA);
+	zassert_equal(4, state.current_block);
+	validate_tdf_remote(data_logger, 3, 0x12345678ABC0AAAA);
 }
 
 ZTEST(tdf_data_logger_remote, test_too_large_for_remote)
@@ -134,8 +137,9 @@ ZTEST(tdf_data_logger_remote, test_too_large_for_remote)
 	zassert_equal(0, rc);
 	rc = tdf_data_logger_flush_dev(tdf_logger);
 	zassert_true(rc > 0);
+	/* Block preceded by a pass marker */
 	data_logger_get_state(data_logger, &state);
-	zassert_equal(1, state.current_block);
+	zassert_equal(2, state.current_block);
 }
 
 void data_logger_reset(void *fixture)
