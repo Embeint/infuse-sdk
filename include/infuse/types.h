@@ -53,6 +53,8 @@ enum infuse_type {
 	INFUSE_EPACKET_FORWARD_AUTO_CONN = 12,
 	/** Notification that a connection has terminated */
 	INFUSE_EPACKET_CONN_TERMINATED = 13,
+	/** Data logger pass marker (@ref data_logger_pass_marker) */
+	INFUSE_DATA_LOGGER_PASS_MARKER = 14,
 	/** Memfault data chunk */
 	INFUSE_MEMFAULT_CHUNK = 30,
 	/** Infuse key identifiers */

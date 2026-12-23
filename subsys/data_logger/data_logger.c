@@ -15,9 +15,12 @@
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/net_buf.h>
 #include <zephyr/pm/device_runtime.h>
+#include <zephyr/random/random.h>
+#include <zephyr/sys/crc.h>
 
 #include <infuse/data_logger/logger.h>
 #include <infuse/drivers/watchdog.h>
+#include <infuse/identifiers.h>
 
 #include "backends/common.h"
 
@@ -44,6 +47,186 @@ K_FIFO_DEFINE(block_commit_fifo);
 #endif /* CONFIG_DATA_LOGGER_OFFLOAD_WRITES */
 
 LOG_MODULE_REGISTER(data_logger, CONFIG_DATA_LOGGER_LOG_LEVEL);
+
+/* Wrap count of a logical block, as encoded in the persistent block header (1 - 254) */
+static uint8_t header_wrap(const struct device *dev, uint32_t logical_block)
+{
+	struct data_logger_common_data *data = dev->data;
+
+	return ((logical_block / data->physical_blocks) % DATA_LOGGER_HEADER_WRAPS) + 1;
+}
+
+static int block_write_backend(const struct device *dev, enum infuse_type type, void *block,
+			       uint16_t block_len);
+
+/* Pass marker block as written by this version */
+struct pass_marker_block {
+	struct data_logger_persistent_block_header header;
+	struct data_logger_pass_marker marker;
+} __packed;
+
+/* Pass marker block as read, allowing for fields appended by future versions */
+struct pass_marker_read_block {
+	struct data_logger_persistent_block_header header;
+	union {
+		struct data_logger_pass_marker marker;
+		uint8_t raw[DATA_LOGGER_PASS_MARKER_MAX_LEN];
+	};
+} __packed;
+
+BUILD_ASSERT(sizeof(struct data_logger_pass_marker) <= DATA_LOGGER_PASS_MARKER_MAX_LEN);
+
+/* Physical blocks that hold pass markers: the start of the first two erase units */
+static uint32_t pass_marker_blocks(const struct device *dev, uint8_t idx)
+{
+	struct data_logger_common_data *data = dev->data;
+
+	return idx == 0 ? 0 : data->erase_size / data->block_size;
+}
+
+static bool pass_marker_required(const struct device *dev)
+{
+	struct data_logger_common_data *data = dev->data;
+	uint32_t phy_block = data->current_block % data->physical_blocks;
+
+	return data->pass_markers &&
+	       ((phy_block == pass_marker_blocks(dev, 0)) ||
+		(phy_block == pass_marker_blocks(dev, 1)));
+}
+
+static int pass_marker_write(const struct device *dev)
+{
+	const struct data_logger_common_config *config = dev->config;
+	struct data_logger_common_data *data = dev->data;
+	uint8_t buffer[ROUND_UP(sizeof(struct pass_marker_block), 8)];
+	struct pass_marker_block *block = (void *)buffer;
+	struct data_logger_pass_marker *marker = &block->marker;
+	uint16_t len = ROUND_UP(sizeof(struct pass_marker_block), MAX(config->block_write_align, 1));
+
+	if (len > sizeof(buffer)) {
+		return -EINVAL;
+	}
+
+	/* Padding is left in the erased state */
+	memset(buffer, data->erase_val, sizeof(buffer));
+	marker->length = sizeof(*marker);
+	marker->version = DATA_LOGGER_PASS_MARKER_VERSION;
+	marker->reserved = 0;
+	marker->wrap = (data->current_block / data->physical_blocks) + 1;
+	marker->generation = data->generation;
+	marker->device_id = infuse_device_id();
+	marker->physical_blocks = data->physical_blocks;
+	marker->erase_size = data->erase_size;
+	marker->block_size = data->block_size;
+	marker->reserved2 = 0;
+	marker->crc = crc32_ieee((const void *)marker, offsetof(struct data_logger_pass_marker, crc));
+
+	LOG_DBG("%s pass marker %u at logical block %u", dev->name, marker->wrap,
+		data->current_block);
+	return block_write_backend(dev, INFUSE_DATA_LOGGER_PASS_MARKER, buffer, len);
+}
+
+/* Read a pass marker, returning true if the marker is valid for this logger */
+static bool pass_marker_read(const struct device *dev, uint32_t phy_block,
+			     struct pass_marker_read_block *block)
+{
+	struct data_logger_common_data *data = dev->data;
+	const struct data_logger_api *api = dev->api;
+	struct data_logger_pass_marker *marker = &block->marker;
+	uint32_t max_wraps = data->logical_blocks / data->physical_blocks;
+	uint32_t crc;
+
+	if (api->read(dev, phy_block, 0, block, sizeof(*block)) < 0) {
+		return false;
+	}
+	/* Blocks written without pass markers fail one of these checks */
+	if ((block->header.block_type != INFUSE_DATA_LOGGER_PASS_MARKER) ||
+	    (marker->version != DATA_LOGGER_PASS_MARKER_VERSION) ||
+	    (marker->length < sizeof(*marker)) ||
+	    (marker->length > DATA_LOGGER_PASS_MARKER_MAX_LEN)) {
+		return false;
+	}
+	memcpy(&crc, block->raw + marker->length - sizeof(crc), sizeof(crc));
+	if (crc != crc32_ieee(block->raw, marker->length - sizeof(crc))) {
+		return false;
+	}
+	if ((marker->physical_blocks != data->physical_blocks) ||
+	    (marker->block_size != data->block_size) || (marker->erase_size != data->erase_size) ||
+	    (marker->wrap == 0) || (marker->wrap > max_wraps) ||
+	    ((((marker->wrap - 1) % DATA_LOGGER_HEADER_WRAPS) + 1) != block->header.block_wrap)) {
+		LOG_WRN("%s inconsistent pass marker in block %u", dev->name, phy_block);
+		return false;
+	}
+	return true;
+}
+
+/* Full wrap count of the data on the logger with a given block header wrap count */
+static uint32_t wrap_resolve(const struct device *dev, uint8_t hdr_wrap)
+{
+	struct data_logger_common_data *data = dev->data;
+	struct pass_marker_read_block block;
+
+	if (!data->pass_markers) {
+		return hdr_wrap;
+	}
+
+	/* A power loss between erasing the first erase unit and writing the marker for the
+	 * next pass leaves the marker in the second erase unit as the only marker for the
+	 * previous pass, so both locations are checked.
+	 */
+	for (int i = 0; i < 2; i++) {
+		if (pass_marker_read(dev, pass_marker_blocks(dev, i), &block) &&
+		    (block.header.block_wrap == hdr_wrap)) {
+			return block.marker.wrap;
+		}
+	}
+	/* No marker, data written by firmware without pass markers (wraps <= 254) */
+	return hdr_wrap;
+}
+
+/* New logger generation */
+static uint32_t generation_new(void)
+{
+	if (IS_ENABLED(CONFIG_HAS_RANDOM_GENERATOR)) {
+		return sys_rand32_get();
+	}
+	/* No random number source, distinguish devices and boots as well as possible */
+	return (uint32_t)infuse_device_id() ^ (uint32_t)(infuse_device_id() >> 32) ^
+	       k_cycle_get_32() ^ (uint32_t)k_uptime_ticks();
+}
+
+/* Restore the logger generation from the markers on the logger */
+static void generation_restore(const struct device *dev)
+{
+	struct data_logger_common_data *data = dev->data;
+	struct pass_marker_read_block block;
+
+	if (!data->pass_markers) {
+		return;
+	}
+	if (data->current_block > 0) {
+		for (int i = 0; i < 2; i++) {
+			if (pass_marker_read(dev, pass_marker_blocks(dev, i), &block)) {
+				data->generation = block.marker.generation;
+				return;
+			}
+		}
+	}
+	/* Empty logger, or no markers written yet */
+	data->generation = generation_new();
+}
+
+static void generation_reset(const struct device *dev)
+{
+	struct data_logger_common_data *data = dev->data;
+	uint32_t previous = data->generation;
+
+	/* Generation must change on each erase */
+	data->generation = generation_new();
+	if (data->generation == previous) {
+		data->generation += 1;
+	}
+}
 
 void data_logger_get_state(const struct device *dev, struct data_logger_state *state)
 {
@@ -91,8 +274,11 @@ static void handle_block_write_fail(const struct device *dev, enum infuse_type t
 	}
 }
 
-static int do_block_write(const struct device *dev, enum infuse_type type, void *block,
-			  uint16_t block_len)
+/* Erase if required, add the block header and write to the backend.
+ * Backend must already be powered.
+ */
+static int block_write_backend(const struct device *dev, enum infuse_type type, void *block,
+			       uint16_t block_len)
 {
 	struct data_logger_common_data *data = dev->data;
 	const struct data_logger_api *api = dev->api;
@@ -102,18 +288,6 @@ static int do_block_write(const struct device *dev, enum infuse_type type, void 
 
 	LOG_DBG("%s writing to logical block %u (Phy block %u)", dev->name, data->current_block,
 		phy_block);
-
-	/* Blocks buffered in RAM can reach this point after the logger has filled */
-	if (data->current_block >= data->logical_blocks) {
-		rc = -ENOMEM;
-		goto done;
-	}
-
-	/* Request backend to be powered */
-	rc = pm_device_runtime_get(dev);
-	if (rc < 0) {
-		goto done;
-	}
 
 	/* Erase next chunk if required */
 	if ((data->current_block >= data->physical_blocks) &&
@@ -127,7 +301,7 @@ static int do_block_write(const struct device *dev, enum infuse_type type, void 
 			/* Restore previous value of `earliest_block` */
 			data->earliest_block -= erase_blocks;
 			LOG_ERR("%s failed to prepare block (%d)", dev->name, rc);
-			goto release;
+			return rc;
 		}
 	}
 
@@ -136,14 +310,52 @@ static int do_block_write(const struct device *dev, enum infuse_type type, void 
 		struct data_logger_persistent_block_header *header = block;
 
 		header->block_type = type;
-		header->block_wrap = (data->current_block / data->physical_blocks) + 1;
+		header->block_wrap = header_wrap(dev, data->current_block);
 	}
 
 	/* Write block to backend */
 	rc = api->write(dev, phy_block, type, block, block_len);
 	if (rc < 0) {
 		LOG_ERR("%s failed to write to backend", dev->name);
+		return rc;
 	}
+	data->current_block += 1;
+	return 0;
+}
+
+static int do_block_write(const struct device *dev, enum infuse_type type, void *block,
+			  uint16_t block_len)
+{
+	struct data_logger_common_data *data = dev->data;
+	int rc;
+
+	/* Blocks buffered in RAM can reach this point after the logger has filled */
+	if (data->current_block >= data->logical_blocks) {
+		rc = -ENOMEM;
+		goto done;
+	}
+
+	/* Request backend to be powered */
+	rc = pm_device_runtime_get(dev);
+	if (rc < 0) {
+		goto done;
+	}
+
+	/* Start of pass marker locations */
+	if (pass_marker_required(dev)) {
+		rc = pass_marker_write(dev);
+		if (rc < 0) {
+			LOG_ERR("%s failed to write pass marker (%d)", dev->name, rc);
+			goto release;
+		}
+		/* Marker could have consumed the last block */
+		if (data->current_block >= data->logical_blocks) {
+			rc = -ENOMEM;
+			goto release;
+		}
+	}
+
+	rc = block_write_backend(dev, type, block, block_len);
 
 release:
 
@@ -153,7 +365,6 @@ release:
 done:
 	if (rc == 0) {
 		data->bytes_logged += block_len;
-		data->current_block += 1;
 		handle_block_write_success(dev, type);
 	} else {
 		handle_block_write_fail(dev, type, block, block_len, rc);
@@ -230,7 +441,7 @@ static int do_block_write_ram_buffer_burst(const struct device *dev, enum infuse
 
 	/* Push on the block prefix */
 	header->block_type = type;
-	header->block_wrap = (data->current_block / data->physical_blocks) + 1;
+	header->block_wrap = header_wrap(dev, data->current_block);
 
 	/* Copy block into RAM buffer */
 	memcpy(config->ram_buf_data + data->ram_buf_offset, block, block_len);
@@ -646,6 +857,7 @@ int data_logger_erase(const struct device *dev, bool erase_all,
 		data->current_block = 0;
 		data->earliest_block = 0;
 		data->boot_block = 0;
+		generation_reset(dev);
 	}
 
 	/* Clear erasing flag */
@@ -687,7 +899,7 @@ int data_logger_flush(const struct device *dev)
 	return rc;
 }
 
-static int current_block_search(const struct device *dev, uint8_t counter)
+static int current_block_search(const struct device *dev, uint8_t counter, uint32_t wraps)
 {
 	struct data_logger_common_data *data = dev->data;
 	const struct data_logger_api *api = dev->api;
@@ -721,10 +933,10 @@ static int current_block_search(const struct device *dev, uint8_t counter)
 			high = mid - 1;
 		}
 	}
-	data->current_block = ((counter - 1) * data->physical_blocks) + res + 1;
+	data->current_block = ((wraps - 1) * data->physical_blocks) + res + 1;
 
 	/* Logger has not yet wrapped, all data still present */
-	if (counter == 1) {
+	if (wraps == 1) {
 		data->earliest_block = 0;
 		return 0;
 	}
@@ -823,22 +1035,25 @@ int data_logger_common_init(const struct device *dev)
 			data->current_block = 0;
 		} else {
 			/* All blocks written with same wrap */
-			data->current_block = first.block_wrap * data->physical_blocks;
+			data->current_block =
+				wrap_resolve(dev, first.block_wrap) * data->physical_blocks;
 			data->earliest_block = data->current_block - data->physical_blocks;
 		}
 	} else if ((first.block_wrap == 0x00 || first.block_wrap == 0xFF)) {
 		/* First chunk has been erased after a complete write */
-		data->current_block = last.block_wrap * data->physical_blocks;
+		data->current_block = wrap_resolve(dev, last.block_wrap) * data->physical_blocks;
 		data->earliest_block = data->current_block - data->physical_blocks + erase_blocks;
 	} else {
 		/* Search for current block */
-		rc = current_block_search(dev, first.block_wrap);
+		rc = current_block_search(dev, first.block_wrap,
+					  wrap_resolve(dev, first.block_wrap));
 		if (rc < 0) {
 			LOG_ERR("%s failed to search for current state (%d)", dev->name, rc);
 			return rc;
 		}
 	}
 
+	generation_restore(dev);
 	data->boot_block = data->current_block;
 	LOG_INF("%s -> %u/%u blocks", dev->name, data->current_block, data->logical_blocks);
 #ifdef CONFIG_DATA_LOGGER_RAM_BUFFER

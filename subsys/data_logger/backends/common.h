@@ -26,6 +26,12 @@ enum {
 	DATA_LOGGER_FLAGS_ERASING = BIT(0),
 };
 
+/** Number of distinct wrap values encodable in @ref data_logger_persistent_block_header */
+#define DATA_LOGGER_HEADER_WRAPS 254
+
+/** Largest @ref data_logger_pass_marker length accepted when reading markers */
+#define DATA_LOGGER_PASS_MARKER_MAX_LEN 64
+
 /** Must be first member of data struct */
 struct data_logger_common_data {
 	/* Serialises block writes, flushes and reads against erases */
@@ -41,6 +47,14 @@ struct data_logger_common_data {
 	uint16_t block_size;
 	uint8_t erase_val;
 	uint8_t flags;
+	/* Random value identifying the current logger contents */
+	uint32_t generation;
+	/* Logger writes pass marker blocks.
+	 * Set by the backend before @ref data_logger_common_init. Backends that set this
+	 * must accept writes shorter than the block size, and have blocks large enough to
+	 * hold the largest readable marker.
+	 */
+	bool pass_markers;
 #ifdef CONFIG_DATA_LOGGER_RAM_BUFFER
 	size_t ram_buf_offset;
 	uint32_t ram_buf_blocks;

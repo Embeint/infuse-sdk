@@ -56,10 +56,52 @@ struct data_logger_state {
  * @brief Header on every block logged to persistent storage
  */
 struct data_logger_persistent_block_header {
-	/** One byte wrap count (1 - 254) */
+	/** One byte wrap count (1 - 254). Wraps beyond 254 continue from 1 again. */
 	uint8_t block_wrap;
 	/** Type of block data */
 	uint8_t block_type;
+} __packed;
+
+/** Current version of @ref data_logger_pass_marker */
+#define DATA_LOGGER_PASS_MARKER_VERSION 1
+
+/**
+ * @brief Payload of @ref INFUSE_DATA_LOGGER_PASS_MARKER blocks
+ *
+ * Loggers with pass markers enabled write this block at the start of the
+ * first two erase units of every pass over the physical blocks, describing
+ * the logger and recording the full wrap count that the one byte block header
+ * cannot represent.
+ *
+ * Fields may be appended in future versions without changing @a version.
+ * Readers must use @a length to locate @a crc, which is always the final
+ * field and covers all preceding bytes of the marker.
+ */
+struct data_logger_pass_marker {
+	/** Total length of the marker in bytes, including @a crc */
+	uint16_t length;
+	/** Marker version (@ref DATA_LOGGER_PASS_MARKER_VERSION), changed on incompatible changes */
+	uint8_t version;
+	/** Reserved for future use, 0 */
+	uint8_t reserved;
+	/** Full wrap count of this pass (1 == first pass), @a block_wrap without truncation */
+	uint32_t wrap;
+	/** Random value generated when the logger was last erased. Logical block numbers
+	 *  restart from 0 when this changes.
+	 */
+	uint32_t generation;
+	/** Infuse-IoT device ID of the device that wrote the marker */
+	uint64_t device_id;
+	/** Number of physical blocks on the logger */
+	uint32_t physical_blocks;
+	/** Minimum erase unit of the logger in bytes */
+	uint32_t erase_size;
+	/** Size of a single block in bytes */
+	uint16_t block_size;
+	/** Reserved for future use, 0 */
+	uint16_t reserved2;
+	/** CRC32 (IEEE) of all preceding bytes of the marker */
+	uint32_t crc;
 } __packed;
 
 /**
