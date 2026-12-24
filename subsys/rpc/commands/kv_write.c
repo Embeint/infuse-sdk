@@ -105,6 +105,9 @@ static int handle_single_write(struct epacket_rx_metadata *meta,
 		} else if (rc == -EFBIG) {
 			/* Value exceeds CONFIG_KV_STORE_REFLECT_MAX_SIZE */
 			rc = INFUSE_RPC_ERROR_KV_VALUE_TOO_LARGE;
+		} else if (rc == -ERANGE) {
+			/* Value rejected by a value_validate callback */
+			rc = INFUSE_RPC_ERROR_KV_WRITE_REJECTED;
 		} else if (rc < 0) {
 			rc = INFUSE_RPC_ERROR_KV_WRITE_FAILED;
 		}

@@ -41,6 +41,31 @@ extern "C" {
  * waiting to modify the KV store.
  */
 struct kv_store_cb {
+	/** @brief Validate a value before it is written.
+	 *
+	 * This callback allows code to apply its own limits to the values that can
+	 * be stored for a key. It is called before a value is committed to the
+	 * store, for both @ref kv_store_write and the fallback value written by
+	 * @ref kv_store_read_fallback. The write is rejected if any registered
+	 * callback returns false, in which case the stored value is not modified
+	 * and value_changed is not called.
+	 *
+	 * Callbacks must return true for keys that they do not handle. The contents
+	 * and length of the value can come from an external source, so @a data_len
+	 * must be checked before accessing @a data.
+	 *
+	 * @note Values that are already stored and deletions are not validated.
+	 *
+	 * @param key Key that is being written
+	 * @param data Pointer to proposed value
+	 * @param data_len Length of proposed value in bytes
+	 * @param user_ctx User context pointer
+	 *
+	 * @retval true Value can be written
+	 * @retval false Value is invalid, reject the write
+	 */
+	bool (*value_validate)(uint16_t key, const void *data, size_t data_len, void *user_ctx);
+
 	/** @brief The value for a key has changed.
 	 *
 	 * This callback notifies the application that the value stored
@@ -181,6 +206,7 @@ ssize_t kv_store_delete(uint16_t key);
  * @retval -EINVAL if @a data_len is 0
  * @retval -EFBIG if the key is reflected and @a data_len exceeds
  *                @kconfig{CONFIG_KV_STORE_REFLECT_MAX_SIZE}
+ * @retval -ERANGE if the value was rejected by a @ref kv_store_cb value_validate callback
  * @retval -errno value from the storage backend otherwise
  */
 ssize_t kv_store_write(uint16_t key, const void *data, size_t data_len);
@@ -237,6 +263,8 @@ ssize_t kv_store_read(uint16_t key, void *data, size_t max_data_len);
  * @retval -EINVAL if @a fallback_len is 0
  * @retval -EFBIG if the key is reflected and @a fallback_len exceeds
  *                @kconfig{CONFIG_KV_STORE_REFLECT_MAX_SIZE}
+ * @retval -ERANGE if the key does not exist and the fallback value was rejected by a
+ *                 @ref kv_store_cb value_validate callback
  * @retval -errno value from the storage backend otherwise
  */
 ssize_t kv_store_read_fallback(uint16_t key, void *data, size_t max_data_len, const void *fallback,
