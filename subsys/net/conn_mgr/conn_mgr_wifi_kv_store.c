@@ -94,8 +94,9 @@ static void wpa_supp_event_handler(struct net_mgmt_event_callback *cb, uint64_t 
 
 static void conn_create_worker(struct k_work *work)
 {
-	KV_KEY_TYPE_VAR(KV_KEY_WIFI_SSID, WIFI_SSID_MAX_LEN) wifi_ssid;
-	KV_KEY_TYPE_VAR(KV_KEY_WIFI_PSK, WIFI_PSK_MAX_LEN) wifi_psk;
+	/* Stored strings include the NULL terminator */
+	KV_KEY_TYPE_VAR(KV_KEY_WIFI_SSID, WIFI_SSID_MAX_LEN + 1) wifi_ssid;
+	KV_KEY_TYPE_VAR(KV_KEY_WIFI_PSK, WIFI_PSK_MAX_LEN + 1) wifi_psk;
 	KV_KEY_TYPE_VAR(KV_KEY_WIFI_CHANNELS, 1) wifi_channels;
 	struct wifi_connect_req_params params = {0};
 
@@ -406,6 +407,35 @@ static int wifi_mgmt_disconnect(struct conn_mgr_conn_binding *const binding)
 	return 0;
 }
 
+static bool kv_string_valid(const void *data, size_t data_len, size_t min_len, size_t max_len)
+{
+	const struct kv_string *str = data;
+
+	/* String must be contained in the data and be NULL terminated */
+	if ((data_len < sizeof(*str)) || (str->value_num == 0) ||
+	    (str->value_num > (data_len - sizeof(*str))) ||
+	    (str->value[str->value_num - 1] != '\0')) {
+		return false;
+	}
+	/* Limits do not include the NULL terminator */
+	return IN_RANGE(str->value_num - 1, min_len, max_len);
+}
+
+static bool kv_value_validate(uint16_t key, const void *data, size_t data_len, void *user_ctx)
+{
+	ARG_UNUSED(user_ctx);
+
+	switch (key) {
+	case KV_KEY_WIFI_SSID:
+		return kv_string_valid(data, data_len, 1, WIFI_SSID_MAX_LEN);
+	case KV_KEY_WIFI_PSK:
+		/* Open networks are configured by deleting the PSK, not an empty string */
+		return kv_string_valid(data, data_len, WIFI_PSK_MIN_LEN, WIFI_PSK_MAX_LEN);
+	default:
+		return true;
+	}
+}
+
 static void kv_value_changed(uint16_t key, const void *data, size_t data_len, void *user_ctx)
 {
 	ARG_UNUSED(data);
@@ -477,6 +507,7 @@ static void ipv4_mgmt_event_handler(struct net_mgmt_event_callback *cb, uint64_t
 static void wifi_mgmt_init(struct conn_mgr_conn_binding *const binding)
 {
 	static struct kv_store_cb kv_cb = {
+		.value_validate = kv_value_validate,
 		.value_changed = kv_value_changed,
 	};
 
