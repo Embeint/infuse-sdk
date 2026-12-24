@@ -395,6 +395,51 @@ ZTEST(wifi_kv_store, test_mac_address)
 	k_sleep(K_MSEC(10));
 }
 
+/* Write a string of a given length, without any trailing data */
+static ssize_t write_string(uint16_t key, uint8_t len)
+{
+	KV_STRUCT_KV_STRING_VAR(UINT8_MAX) str;
+
+	str.value_num = len + 1;
+	memset(str.value, 'a', len);
+	str.value[len] = '\0';
+
+	return kv_store_write(key, &str, sizeof(str.value_num) + str.value_num);
+}
+
+ZTEST(wifi_kv_store, test_value_limits)
+{
+	KV_STRUCT_KV_STRING_VAR(10) str = {.value_num = 10, .value = "123456789"};
+
+	/* SSID length limits */
+	zassert_equal(-ERANGE, write_string(KV_KEY_WIFI_SSID, 0));
+	zassert_equal(-ERANGE, write_string(KV_KEY_WIFI_SSID, WIFI_SSID_MAX_LEN + 1));
+	zassert_false(kv_store_key_exists(KV_KEY_WIFI_SSID));
+	zassert_equal(1 + 1 + 1, write_string(KV_KEY_WIFI_SSID, 1));
+	zassert_equal(1 + WIFI_SSID_MAX_LEN + 1, write_string(KV_KEY_WIFI_SSID, WIFI_SSID_MAX_LEN));
+
+	/* PSK length limits */
+	zassert_equal(-ERANGE, write_string(KV_KEY_WIFI_PSK, 0));
+	zassert_equal(-ERANGE, write_string(KV_KEY_WIFI_PSK, WIFI_PSK_MIN_LEN - 1));
+	zassert_equal(-ERANGE, write_string(KV_KEY_WIFI_PSK, WIFI_PSK_MAX_LEN + 1));
+	zassert_false(kv_store_key_exists(KV_KEY_WIFI_PSK));
+	zassert_equal(1 + WIFI_PSK_MIN_LEN + 1, write_string(KV_KEY_WIFI_PSK, WIFI_PSK_MIN_LEN));
+	zassert_equal(1 + WIFI_PSK_MAX_LEN + 1, write_string(KV_KEY_WIFI_PSK, WIFI_PSK_MAX_LEN));
+
+	/* Malformed strings: truncated, no length, not terminated */
+	zassert_equal(-ERANGE, kv_store_write(KV_KEY_WIFI_PSK, &str, sizeof(str) - 1));
+	str.value_num = 0;
+	zassert_equal(-ERANGE, kv_store_write(KV_KEY_WIFI_PSK, &str, sizeof(str)));
+	str.value_num = 10;
+	str.value[9] = 'a';
+	zassert_equal(-ERANGE, kv_store_write(KV_KEY_WIFI_PSK, &str, sizeof(str)));
+
+	/* Let the configuration change handler run */
+	kv_store_delete(KV_KEY_WIFI_SSID);
+	kv_store_delete(KV_KEY_WIFI_PSK);
+	k_sleep(K_MSEC(200));
+}
+
 static void test_before(void *fixture)
 {
 	struct net_if *iface = net_if_get_first_wifi();
