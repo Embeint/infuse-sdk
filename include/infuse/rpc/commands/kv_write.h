@@ -24,6 +24,17 @@ extern "C" {
 /**
  * @brief Application level validation of external KV writes
  *
+ * This hook authorises requests from external sources. To limit the values that can be
+ * stored for a key, use the @ref kv_store_cb value_validate callback instead, which applies
+ * to all writes and not only those from this RPC.
+ *
+ * This hook provides the following, which the KV store callback cannot:
+ *   - Access to the request metadata, so that writes can be authorised based on who sent the
+ *     request and how (interface, authentication level, key identifier, RSSI).
+ *   - Validation of deletions, which the KV store callback is not called for.
+ *   - Only running on external requests, so that a key can be protected from external writes
+ *     while the application is still free to update it.
+ *
  * @param meta Metadata of the request packet
  * @param key Key that needs to be validated
  * @param data Pointer to the updated value, or NULL for a delete

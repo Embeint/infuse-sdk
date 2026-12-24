@@ -56,6 +56,9 @@ struct kv_store_cb {
 	 *
 	 * @note Values that are already stored and deletions are not validated.
 	 *
+	 * @note The source of the write is not known, so this callback cannot be used to
+	 *       authorise external requests. See @ref infuse_rpc_command_kv_write_validate.
+	 *
 	 * @param key Key that is being written
 	 * @param data Pointer to proposed value
 	 * @param data_len Length of proposed value in bytes
