@@ -32,6 +32,19 @@ void kv_internal_unlock(void)
 	k_mutex_unlock(&kv_lock);
 }
 
+int kv_internal_value_validate(uint16_t key, const void *data, size_t data_len)
+{
+	struct kv_store_cb *cb, *cbs;
+
+	/* Safe iteration allows a callback to unregister itself */
+	SYS_SLIST_FOR_EACH_CONTAINER_SAFE(&cb_list, cb, cbs, node) {
+		if (cb->value_validate && !cb->value_validate(key, data, data_len, cb->user_ctx)) {
+			return -ERANGE;
+		}
+	}
+	return 0;
+}
+
 void kv_internal_notify(uint16_t key, const void *data, size_t data_len)
 {
 	struct kv_store_cb *cb, *cbs;

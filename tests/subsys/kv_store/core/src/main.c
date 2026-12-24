@@ -647,6 +647,89 @@ ZTEST(kv_store, test_modifications_serialised)
 	zassert_equal(crc, kv_store_reflect_crc());
 }
 
+#define VALIDATE_MAX_REBOOTS 100
+
+static int validate_calls;
+static int validate_changes;
+
+static bool reboots_validate(uint16_t key, const void *data, size_t data_len, void *user_ctx)
+{
+	const KV_KEY_TYPE(KV_KEY_REBOOTS) *reboots = data;
+
+	zassert_equal_ptr(&validate_calls, user_ctx);
+	validate_calls++;
+
+	if (key != KV_KEY_REBOOTS) {
+		return true;
+	}
+	return (data_len == sizeof(*reboots)) && (reboots->count <= VALIDATE_MAX_REBOOTS);
+}
+
+static void validate_changed(uint16_t key, const void *data, size_t data_len, void *user_ctx)
+{
+	validate_changes++;
+}
+
+ZTEST(kv_store, test_value_validate)
+{
+	static struct kv_store_cb accept_cb = {.value_changed = validate_changed};
+	static struct kv_store_cb limit_cb = {
+		.value_validate = reboots_validate,
+		.user_ctx = &validate_calls,
+	};
+	KV_KEY_TYPE(KV_KEY_REBOOTS) reboots = {VALIDATE_MAX_REBOOTS}, readback;
+	KV_KEY_TYPE(KV_KEY_REBOOTS) invalid = {VALIDATE_MAX_REBOOTS + 1};
+	KV_STRING_CONST(psk, "psk_string");
+	uint32_t crc;
+
+	validate_calls = 0;
+	validate_changes = 0;
+	kv_store_register_callback(&accept_cb);
+	kv_store_register_callback(&limit_cb);
+
+	/* Rejected fallback is not written */
+	zassert_equal(-ERANGE, KV_STORE_READ_FALLBACK(KV_KEY_REBOOTS, &readback, &invalid));
+	zassert_false(kv_store_key_exists(KV_KEY_REBOOTS));
+	zassert_equal(1, validate_calls);
+	zassert_equal(0, validate_changes);
+
+	/* Value at the limit is accepted */
+	zassert_equal(sizeof(reboots), KV_STORE_WRITE(KV_KEY_REBOOTS, &reboots));
+	zassert_equal(2, validate_calls);
+	zassert_equal(1, validate_changes);
+
+	/* Rejected writes leave the existing value and reflection state untouched */
+	crc = kv_store_reflect_crc();
+	zassert_equal(-ERANGE, KV_STORE_WRITE(KV_KEY_REBOOTS, &invalid));
+	zassert_equal(-ERANGE, kv_store_write(KV_KEY_REBOOTS, &reboots, 1));
+	zassert_equal(sizeof(readback), KV_STORE_READ(KV_KEY_REBOOTS, &readback));
+	zassert_equal(VALIDATE_MAX_REBOOTS, readback.count);
+	zassert_equal(crc, kv_store_reflect_crc());
+	zassert_equal(4, validate_calls);
+	zassert_equal(1, validate_changes);
+
+	/* Fallback is not validated when it isn't needed */
+	zassert_equal(sizeof(readback),
+		      KV_STORE_READ_FALLBACK(KV_KEY_REBOOTS, &readback, &invalid));
+	zassert_equal(4, validate_calls);
+
+	/* Other keys are not limited, disabled keys never reach the callback */
+	zassert_equal(sizeof(psk), KV_STORE_WRITE(KV_KEY_WIFI_PSK, &psk));
+	zassert_equal(5, validate_calls);
+	zassert_equal(-EACCES, kv_store_write(UINT16_MAX, &reboots, sizeof(reboots)));
+	zassert_equal(5, validate_calls);
+
+	/* Deletions are not validated */
+	zassert_equal(0, kv_store_delete(KV_KEY_REBOOTS));
+	zassert_equal(5, validate_calls);
+
+	/* Limits no longer apply once unregistered */
+	zassert_true(kv_store_unregister_callback(&limit_cb));
+	zassert_equal(sizeof(invalid), KV_STORE_WRITE(KV_KEY_REBOOTS, &invalid));
+	zassert_equal(5, validate_calls);
+	zassert_true(kv_store_unregister_callback(&accept_cb));
+}
+
 ZTEST(kv_store, test_kv_reflect_max_size)
 {
 	KV_KEY_TYPE_VAR(KV_KEY_GEOFENCE, 2) small = {2, {{1, 2, 3}, {4, 5, 6}}};

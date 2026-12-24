@@ -42,6 +42,20 @@ void kv_internal_lock(void);
 void kv_internal_unlock(void);
 
 /**
+ * @brief Validate a value against all registered callbacks
+ *
+ * @note Must be called with the KV store lock held.
+ *
+ * @param key Key to be written
+ * @param data Pointer to the proposed value
+ * @param data_len Length of the proposed value
+ *
+ * @retval 0 Value can be written
+ * @retval -ERANGE Value was rejected by a callback
+ */
+int kv_internal_value_validate(uint16_t key, const void *data, size_t data_len);
+
+/**
  * @brief Notify registered callbacks of a value change
  *
  * @note Must be called with the KV store lock held.

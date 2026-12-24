@@ -107,6 +107,12 @@ ssize_t kv_store_write(uint16_t key, const void *data, size_t data_len)
 	LOG_DBG("Writing to %04x", key);
 
 	kv_internal_lock();
+	/* Give registered callbacks the chance to reject the value */
+	rc = kv_internal_value_validate(key, data, data_len);
+	if (rc < 0) {
+		LOG_WRN("Value for %04x rejected", key);
+		goto end;
+	}
 	/* Write to NVS */
 	rc = nvs_write(&fs, key, data, data_len);
 	if (rc > 0) {
@@ -117,6 +123,7 @@ ssize_t kv_store_write(uint16_t key, const void *data, size_t data_len)
 		/* Notify interested parties of value changes */
 		kv_internal_notify(key, data, rc);
 	}
+end:
 	kv_internal_unlock();
 	return rc;
 }
@@ -152,6 +159,12 @@ ssize_t kv_store_read_fallback(uint16_t key, void *data, size_t max_data_len, co
 	rc = nvs_read(&fs, key, data, max_data_len);
 	if (rc == -ENOENT) {
 		LOG_DBG("Fallback on %04x", key);
+		/* Give registered callbacks the chance to reject the fallback */
+		rc = kv_internal_value_validate(key, fallback, fallback_len);
+		if (rc < 0) {
+			LOG_WRN("Fallback for %04x rejected", key);
+			goto end;
+		}
 		/* Key doesn't exist, write fallback data */
 		rc = nvs_write(&fs, key, fallback, fallback_len);
 		if (rc == fallback_len) {
@@ -165,6 +178,7 @@ ssize_t kv_store_read_fallback(uint16_t key, void *data, size_t max_data_len, co
 			rc = nvs_read(&fs, key, data, max_data_len);
 		}
 	}
+end:
 	kv_internal_unlock();
 	return rc;
 }

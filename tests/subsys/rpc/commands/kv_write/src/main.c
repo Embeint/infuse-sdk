@@ -434,6 +434,47 @@ ZTEST(rpc_command_kv_write, test_kv_write_reflect_too_large)
 	(void)kv_store_delete(KV_KEY_WIFI_SSID);
 }
 
+static bool reject_large_reboots(uint16_t key, const void *data, size_t data_len, void *user_ctx)
+{
+	return (key != KV_KEY_REBOOTS) ||
+	       ((data_len == sizeof(uint32_t)) && (sys_get_le32(data) <= 100));
+}
+
+ZTEST(rpc_command_kv_write, test_kv_write_callback_rejected)
+{
+	static struct kv_store_cb cb = {.value_validate = reject_large_reboots};
+	NET_BUF_SIMPLE_DEFINE(values, 128);
+	KV_KEY_TYPE(KV_KEY_REBOOTS) reboots;
+	struct rpc_struct_kv_store_value *value;
+	struct rpc_kv_write_response *response;
+	struct net_buf *rsp;
+
+	(void)kv_store_delete(KV_KEY_REBOOTS);
+	kv_store_register_callback(&cb);
+
+	/* Valid value, then an invalid value */
+	net_buf_simple_reset(&values);
+	value = net_buf_simple_add(&values, sizeof(*value));
+	value->id = KV_KEY_REBOOTS;
+	value->len = sizeof(uint32_t);
+	net_buf_simple_add_le32(&values, 100);
+	value = net_buf_simple_add(&values, sizeof(*value));
+	value->id = KV_KEY_REBOOTS;
+	value->len = sizeof(uint32_t);
+	net_buf_simple_add_le32(&values, 101);
+
+	send_kv_write_command(1, &values, 2);
+	rsp = expect_kv_write_response(1, 0, 2);
+	response = (void *)rsp->data;
+	zassert_equal(sizeof(uint32_t), response->rc[0]);
+	zassert_equal(INFUSE_RPC_ERROR_KV_WRITE_REJECTED, response->rc[1]);
+	net_buf_unref(rsp);
+
+	zassert_true(kv_store_unregister_callback(&cb));
+	zassert_equal(sizeof(reboots), KV_STORE_READ(KV_KEY_REBOOTS, &reboots));
+	zassert_equal(100, reboots.count);
+}
+
 static void test_before(void *fixture)
 {
 	/* Reset validation state */
