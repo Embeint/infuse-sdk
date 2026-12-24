@@ -8,3 +8,7 @@ config INFUSE_RPC_OPTION_KV_WRITE_APP_VALIDATE
 	help
 	  Application validation runs after the standard read-only checks
 	  and only if they pass.
+
+	  Use this to authorise external writes and deletions based on the
+	  metadata of the request. To limit the values that can be stored for
+	  a key, use the value_validate callback of the KV store instead.
