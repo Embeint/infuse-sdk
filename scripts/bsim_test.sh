@@ -3,9 +3,9 @@
 echo "BabbleSim Testing"
 
 export INCR_BUILD=1
-export ZEPHYR_BASE=`pwd`/zephyr
-export INFUSE_BASE=`pwd`/infuse-sdk
-export WORK_DIR=`pwd`/bsim_out
+export ZEPHYR_BASE=$(pwd)/zephyr
+export INFUSE_BASE=$(pwd)/infuse-sdk
+export WORK_DIR=$(pwd)/bsim_out
 
 if [ $# -eq 0 ]; then
     # Run all BabbleSim tests
