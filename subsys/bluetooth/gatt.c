@@ -928,9 +928,9 @@ static int infuse_bluetooth_gatt(void)
 	/* Callback registration */
 	conn_cb.connected = connected;
 	conn_cb.disconnected = disconnected;
-#ifdef CONFIG_BT_USER_PHY_UPDATE
+#if defined(CONFIG_BT_GATT_CLIENT) && defined(CONFIG_BT_USER_PHY_UPDATE)
 	conn_cb.le_phy_updated = phy_updated;
-#endif /* CONFIG_BT_USER_PHY_UPDATE */
+#endif /* CONFIG_BT_GATT_CLIENT && CONFIG_BT_USER_PHY_UPDATE */
 	bt_conn_cb_register(&conn_cb);
 	return 0;
 }
